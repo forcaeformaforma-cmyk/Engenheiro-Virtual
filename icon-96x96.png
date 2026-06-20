@@ -1,0 +1,912 @@
+import { useState } from "react";
+import { motion, AnimatePresence } from "framer-motion";
+import {
+  Wrench,
+  ChevronRight,
+  AlertTriangle,
+  CheckCircle,
+  ArrowLeft,
+  RotateCcw,
+  Lightbulb,
+  Zap,
+  Activity,
+  Shield,
+  Radio,
+  Cpu,
+} from "lucide-react";
+
+interface TroubleshootNode {
+  id: string;
+  question: string;
+  description?: string;
+  options: { label: string; next: string; icon?: React.ElementType }[];
+}
+
+interface Solution {
+  title: string;
+  severity: "low" | "medium" | "high" | "critical";
+  steps: string[];
+  tools: string[];
+  norms?: string[];
+}
+
+const TROUBLESHOOT_TREE: Record<string, TroubleshootNode> = {
+  start: {
+    id: "start",
+    question: "Qual sistema apresenta problema?",
+    options: [
+      { label: "Motores e Acionamentos", next: "motor_1", icon: Activity },
+      { label: "Sistema de Energia", next: "power_1", icon: Zap },
+      { label: "CLP / Automação", next: "plc_1", icon: Cpu },
+      { label: "Instrumentação", next: "inst_1", icon: Radio },
+      { label: "Segurança", next: "safety_1", icon: Shield },
+      { label: "Iluminação", next: "light_1", icon: Lightbulb },
+    ],
+  },
+  motor_1: {
+    id: "motor_1",
+    question: "O motor não liga ou apresenta comportamento anormal?",
+    description: "Verifique as condições visuais e sonoras do motor antes de continuar.",
+    options: [
+      { label: "Motor não liga", next: "motor_no_start" },
+      { label: "Motor liga mas desarma", next: "motor_trips" },
+      { label: "Motor superaquece", next: "motor_heat" },
+      { label: "Ruído ou vibração excessiva", next: "sol_motor_bearing" },
+      { label: "Velocidade incorreta", next: "sol_motor_speed" },
+    ],
+  },
+  motor_no_start: {
+    id: "motor_no_start",
+    question: "Há tensão nos terminais do motor?",
+    options: [
+      { label: "Sim, há tensão nominal", next: "sol_motor_winding" },
+      { label: "Não há tensão", next: "motor_supply" },
+      { label: "Tensão abaixo do nominal", next: "sol_motor_undervolt" },
+    ],
+  },
+  motor_supply: {
+    id: "motor_supply",
+    question: "Verifique a proteção (disjuntor/contator). Está acionada?",
+    options: [
+      { label: "Disjuntor desarmado", next: "sol_motor_breaker" },
+      { label: "Contator não fecha", next: "sol_motor_contactor" },
+      { label: "Fusível queimado", next: "sol_motor_fuse" },
+      { label: "Proteção ok, sem tensão", next: "sol_motor_cable" },
+    ],
+  },
+  motor_trips: {
+    id: "motor_trips",
+    question: "O desarme ocorre quando?",
+    options: [
+      { label: "Imediatamente ao ligar", next: "sol_motor_short" },
+      { label: "Após alguns segundos", next: "sol_motor_overload" },
+      { label: "Em carga plena", next: "sol_motor_overload_high" },
+      { label: "Aleatoriamente", next: "sol_motor_intermittent" },
+    ],
+  },
+  motor_heat: {
+    id: "motor_heat",
+    question: "O aquecimento ocorre em qual condição?",
+    options: [
+      { label: "Sem carga", next: "sol_motor_winding_bad" },
+      { label: "Em carga normal", next: "sol_motor_ventilation" },
+      { label: "Em sobrecarga", next: "sol_motor_sizing" },
+      { label: "Após partida estrela-triângulo", next: "sol_motor_ydelta" },
+    ],
+  },
+  power_1: {
+    id: "power_1",
+    question: "Qual sintoma do sistema de energia?",
+    options: [
+      { label: "Queda de energia", next: "sol_power_outage" },
+      { label: "Tensão instável", next: "sol_power_fluctuation" },
+      { label: "Sobrecarga do sistema", next: "sol_power_overload" },
+      { label: "Harmônicas / distorção", next: "sol_power_harmonics" },
+    ],
+  },
+  plc_1: {
+    id: "plc_1",
+    question: "Qual problema no CLP/Automação?",
+    options: [
+      { label: "CLP não liga", next: "sol_plc_power" },
+      { label: "Entradas com falha", next: "sol_plc_input" },
+      { label: "Saídas com falha", next: "sol_plc_output" },
+      { label: "Programa não executa", next: "sol_plc_program" },
+      { label: "Comunicação perdida", next: "sol_plc_comm" },
+    ],
+  },
+  inst_1: {
+    id: "inst_1",
+    question: "Problema de instrumentação:",
+    options: [
+      { label: "Leitura incorreta / descalibrada", next: "sol_inst_calib" },
+      { label: "Sinal instável / ruidoso", next: "sol_inst_noise" },
+      { label: "Sensor sem sinal / 0mA", next: "sol_inst_power" },
+      { label: "Deriva de zero ao longo do tempo", next: "sol_inst_drift" },
+    ],
+  },
+  safety_1: {
+    id: "safety_1",
+    question: "Problema de segurança:",
+    options: [
+      { label: "Parada de emergência travada", next: "sol_safety_estop" },
+      { label: "Relé de segurança com falha", next: "sol_safety_relay" },
+      { label: "Cortina de luz com falha", next: "sol_safety_curtain" },
+    ],
+  },
+  light_1: {
+    id: "light_1",
+    question: "Problema de iluminação:",
+    options: [
+      { label: "Circuito sem energia", next: "sol_light_power" },
+      { label: "Lâmpadas queimam frequentemente", next: "sol_light_burn" },
+      { label: "Lâmpada piscando", next: "sol_light_flicker" },
+    ],
+  },
+};
+
+const SOLUTIONS: Record<string, Solution> = {
+  sol_motor_winding: {
+    title: "Enrolamento do Motor com Falha",
+    severity: "high",
+    steps: [
+      "Realize teste de isolação com megôhmetro (mínimo 1MΩ para 440V).",
+      "Meça resistência de cada fase — devem ser iguais com tolerância de ±5%.",
+      "Verifique continuidade entre fases e terra.",
+      "Se isolação < 1MΩ: bobinamento comprometido por umidade ou sobretensão.",
+      "Secar em estufa a 80°C por 24h e refazer teste.",
+      "Se resistência assimétrica: enviar para rebobinagem especializada.",
+    ],
+    tools: ["Megôhmetro 500V/1000V", "Multímetro digital", "Pinça amperímetro"],
+    norms: ["NBR 6027", "NBR IEC 60034-1"],
+  },
+  sol_motor_undervolt: {
+    title: "Subtensão na Alimentação",
+    severity: "medium",
+    steps: [
+      "Meça tensão em todas as fases no quadro e nos terminais do motor.",
+      "Compare com tensão nominal (tolerância: ±10% conforme ANEEL).",
+      "Verifique queda de tensão ao longo do cabo de alimentação.",
+      "Calcule seção adequada do condutor conforme NBR 5410.",
+      "Considere banco de capacitores se FP < 0.92.",
+      "Contate a distribuidora se subtensão for proveniente da rede.",
+    ],
+    tools: ["Multímetro / Voltímetro RMS true", "Analisador de energia"],
+    norms: ["NBR 5410", "ANEEL RES 1000/2021"],
+  },
+  sol_motor_breaker: {
+    title: "Disjuntor Desarmado",
+    severity: "medium",
+    steps: [
+      "Identifique a causa do desarme (sobrecarga, curto-circuito ou falha).",
+      "Meça a corrente de carga com pinça amperímetro.",
+      "Verifique calibração e curva do disjuntor (B, C ou D).",
+      "Se sobrecarga: reduza a carga ou aumente a seção do condutor.",
+      "Se curto: localize o ponto de falha antes de rearmar.",
+      "NUNCA rearme sem investigar e corrigir a causa.",
+    ],
+    tools: ["Multímetro", "Pinça amperímetro", "Megôhmetro"],
+    norms: ["NBR IEC 60898-1", "NBR 5410"],
+  },
+  sol_motor_contactor: {
+    title: "Contator Não Fecha",
+    severity: "medium",
+    steps: [
+      "Verifique tensão na bobina (A1-A2): deve estar dentro de ±10% do nominal.",
+      "Teste continuidade da bobina com multímetro (deve apresentar resistência).",
+      "Inspecione contatos principais e auxiliares quanto a desgaste ou depósito.",
+      "Meça resistência dos contatos fechados (deve ser < 1mΩ).",
+      "Verifique sinal de comando vindo do CLP ou relé.",
+      "Substitua o contator se bobina aberta ou contatos danificados.",
+    ],
+    tools: ["Multímetro", "Megôhmetro", "Ferramenta isolada NR-10"],
+    norms: ["NBR IEC 60947-4-1", "NR-10"],
+  },
+  sol_motor_fuse: {
+    title: "Fusível Queimado",
+    severity: "medium",
+    steps: [
+      "Identifique a causa antes de substituir o fusível.",
+      "Meça corrente de operação com pinça amperímetro.",
+      "Verifique se o fusível é do tipo e calibre corretos.",
+      "Investigue a causa do excesso de corrente (curto ou sobrecarga).",
+      "Substitua por fusível de mesma especificação (tipo NH, gG, gM etc.).",
+      "NUNCA substitua por fusível de calibre maior sem análise.",
+    ],
+    tools: ["Multímetro", "Pinça amperímetro", "EPIs NR-10"],
+    norms: ["NBR IEC 60269", "NR-10"],
+  },
+  sol_motor_cable: {
+    title: "Falha no Cabo de Alimentação",
+    severity: "high",
+    steps: [
+      "Inspecione visualmente o trajeto do cabo em busca de danos.",
+      "Realize teste de continuidade nas 3 fases e PE.",
+      "Meça isolação fase-fase e fase-terra com megôhmetro.",
+      "Verifique terminações e conexões nos bornes.",
+      "Identifique e isole o ponto de falha (rompimento, esmagamento, umidade).",
+      "Substitua o trecho afetado com cabo de seção adequada.",
+    ],
+    tools: ["Megôhmetro", "Multímetro", "Detector de tensão sem contato"],
+    norms: ["NBR 5410", "NR-10"],
+  },
+  sol_motor_short: {
+    title: "Curto-Circuito no Motor",
+    severity: "critical",
+    steps: [
+      "DESLIGUE a alimentação IMEDIATAMENTE.",
+      "Execute bloqueio e sinalização — Lockout/Tagout (LOTO).",
+      "Realize teste de isolação com megôhmetro para confirmar o curto.",
+      "Localize o ponto: entre fases ou fase-terra.",
+      "Se isolação < 1MΩ (fase-terra) ou = 0Ω (entre fases): motor danificado.",
+      "Avalie viabilidade de rebobinagem vs. substituição.",
+    ],
+    tools: ["Megôhmetro 1000V", "Multímetro", "EPIs Classe 0 ou superior"],
+    norms: ["NR-10", "NR-12", "NBR IEC 60034"],
+  },
+  sol_motor_overload: {
+    title: "Sobrecarga Térmica — Relé Dispara",
+    severity: "medium",
+    steps: [
+      "Aguarde esfriamento completo (relé térmico precisa de 15-30 min).",
+      "Meça corrente de operação em regime versus In da placa.",
+      "Verifique ajuste do relé de sobrecarga (1.05–1.25 × In).",
+      "Inspecione a carga mecânica acoplada (travamento, atrito excessivo).",
+      "Verifique rolamentos: consumo elevado pode indicar desgaste.",
+      "Se persistir: revise curva de ajuste e tipo do relé.",
+    ],
+    tools: ["Pinça amperímetro", "Termômetro infravermelho", "Megôhmetro"],
+    norms: ["NBR IEC 60947-4-1", "NBR 7094"],
+  },
+  sol_motor_overload_high: {
+    title: "Sobrecarga em Carga Plena",
+    severity: "high",
+    steps: [
+      "Meça potência consumida versus dados da placa de identificação.",
+      "Verifique se o motor está dimensionado corretamente para a aplicação.",
+      "Meça e verifique desequilíbrio de tensão entre fases (máx. 5%).",
+      "Inspecione acoplamento mecânico, correia e carga acoplada.",
+      "Se consumo > 100% In continuamente: considere motor de maior potência.",
+      "Analise a curva de torque x velocidade da carga.",
+    ],
+    tools: ["Analisador de energia", "Pinça amperímetro", "Multímetro"],
+    norms: ["NBR IEC 60034-1", "NBR 7094"],
+  },
+  sol_motor_intermittent: {
+    title: "Falha Intermitente",
+    severity: "high",
+    steps: [
+      "Monitore sistema por pelo menos 24h com registrador de dados.",
+      "Correlacione falhas com temperatura ambiente, ciclo de carga e hora.",
+      "Inspecione conexões soltas (parafusos, terminais em cabos vibratórios).",
+      "Verifique contatos do contator por sinais de arco elétrico.",
+      "Realize termografia de conexões e painéis.",
+      "Pode ser relé de sobrecarga desajustado — verifique bimetal.",
+    ],
+    tools: ["Registrador de dados", "Câmera termográfica", "Pinça amperímetro"],
+    norms: ["NBR 5462", "ISO 13849"],
+  },
+  sol_motor_winding_bad: {
+    title: "Enrolamento Comprometido (Sem Carga)",
+    severity: "critical",
+    steps: [
+      "Meça isolação em frio e após aquecimento (diferença > 10× é sinal crítico).",
+      "Realize surge comparison test se disponível.",
+      "Verifique se houve entrada de água ou contaminante no motor.",
+      "Seque o motor em estufa a 80°C por 24h.",
+      "Refaça o teste de isolação após secagem.",
+      "Se < 1MΩ após secagem: rebobinagem obrigatória.",
+    ],
+    tools: ["Megôhmetro 500V", "Termômetro"],
+    norms: ["NBR 6027", "IEC 60034-27"],
+  },
+  sol_motor_ventilation: {
+    title: "Ventilação Insuficiente",
+    severity: "low",
+    steps: [
+      "Verifique se o ventilador está presente e girando na direção correta.",
+      "Limpe as grades e aletas de resfriamento (poeira, graxa acumulada).",
+      "Confirme temperatura ambiente do local (máx. 40°C conforme IEC 60034).",
+      "Garanta espaço livre mínimo ao redor do motor conforme manual.",
+      "Para ambiente fechado: instale ventilação forçada ou trocador de calor.",
+    ],
+    tools: ["Termômetro infravermelho", "Soprador de ar comprimido"],
+    norms: ["NBR IEC 60034-6", "IEC 60034-1"],
+  },
+  sol_motor_sizing: {
+    title: "Motor Subdimensionado para a Carga",
+    severity: "medium",
+    steps: [
+      "Calcule a demanda real de potência da carga em condição de pico.",
+      "Verifique o ciclo de trabalho exigido (S1 a S9 conforme IEC 60034-1).",
+      "Calcule o fator de serviço necessário (mín. 1.15 recomendado).",
+      "Selecione motor com margem de 10–20% acima da demanda calculada.",
+      "Considere variação de tensão na seleção do motor.",
+      "Atualize a documentação do projeto e as proteções.",
+    ],
+    tools: ["Software de cálculo", "Analisador de energia"],
+    norms: ["NBR IEC 60034-1", "NBR IEC 60034-7"],
+  },
+  sol_motor_ydelta: {
+    title: "Problema na Partida Estrela-Triângulo",
+    severity: "medium",
+    steps: [
+      "Verifique o tempo de comutação Y→Δ (ideal quando atingir ~80% da vel. nom.).",
+      "Meça corrente de pico durante a transição.",
+      "Verifique o temporizador do contator e sua calibração.",
+      "Confira a sequência de contatores: estrela, principal e triângulo.",
+      "Verifique se o motor tem 6 terminais acessíveis.",
+      "Considere soft-starter se a transição for muito brusca.",
+    ],
+    tools: ["Multímetro", "Pinça amperímetro", "Osciloscópio"],
+    norms: ["NBR IEC 60947-4-1", "NBR 7094"],
+  },
+  sol_motor_bearing: {
+    title: "Defeito em Rolamentos",
+    severity: "high",
+    steps: [
+      "Analise o ruído: grave = rolamento externo; agudo = rolamento interno.",
+      "Realize análise de vibração (ISO 10816: velocidade máx. 2.8 mm/s classe I).",
+      "Meça temperatura com termômetro infravermelho (máx. 80°C em operação normal).",
+      "Verifique excesso ou falta de lubrificante.",
+      "Verifique desalinhamento eixo-acoplamento.",
+      "Substitua o rolamento com a especificação exata do fabricante.",
+    ],
+    tools: ["Analisador de vibração", "Termômetro infravermelho", "Estetoscópio mecânico"],
+    norms: ["ISO 10816-3", "NBR ISO 10816"],
+  },
+  sol_motor_speed: {
+    title: "Velocidade Incorreta",
+    severity: "medium",
+    steps: [
+      "Verifique a frequência da rede de alimentação (60 Hz no Brasil).",
+      "Se acionado por inversor: confira parâmetros e referência de frequência.",
+      "Verifique o número de polos do motor (2, 4, 6 ou 8 polos).",
+      "Meça o escorregamento real versus nominal na placa.",
+      "Para inversor: revise rampa de aceleração e frequência mínima/máxima.",
+      "Verifique referência analógica ou digital no CLP/inversor.",
+    ],
+    tools: ["Tacômetro", "Multímetro", "Analisador de energia"],
+    norms: ["NBR IEC 60034-8"],
+  },
+  sol_power_outage: {
+    title: "Queda de Energia — Diagnóstico",
+    severity: "critical",
+    steps: [
+      "Verifique se a queda é total ou parcial (uma fase ou todas).",
+      "Cheque o disjuntor geral e os de distribuição no QDC.",
+      "Inspecione fusíveis do barramento principal.",
+      "Meça tensão na entrada da subestação ou transformador.",
+      "Consulte o histórico de eventos no SCADA se disponível.",
+      "Contate a distribuidora se a falta for da rede pública.",
+    ],
+    tools: ["Multímetro", "Megôhmetro", "Detector de tensão"],
+    norms: ["ANEEL RES 1000/2021", "NR-10"],
+  },
+  sol_power_fluctuation: {
+    title: "Tensão Instável / Flutuante",
+    severity: "high",
+    steps: [
+      "Instale registrador de qualidade de energia por no mínimo 7 dias.",
+      "Identifique período e duração das variações (horário de pico?).",
+      "Verifique cargas que causam flutuação na mesma instalação (motores, fornos).",
+      "Dimensione banco de capacitores se FP < 0.92.",
+      "Ajuste o Tap do transformador se a tensão for sistematicamente baixa.",
+      "Instale regulador de tensão ou no-break para cargas críticas.",
+    ],
+    tools: ["Analisador de qualidade de energia", "Multímetro RMS true"],
+    norms: ["ABNT NBR 16149", "ANEEL PRODIST M8"],
+  },
+  sol_power_overload: {
+    title: "Sobrecarga do Sistema Elétrico",
+    severity: "high",
+    steps: [
+      "Meça demanda máxima com analisador de energia por 24h.",
+      "Identifique cargas não essenciais e implemente gestão de demanda.",
+      "Verifique e corrija o fator de potência (banco de capacitores).",
+      "Calcule a ampliação necessária de capacidade.",
+      "Consulte a distribuidora para aumento da potência disponível.",
+      "Equalize cargas entre as fases (máx. desequilíbrio 5%).",
+    ],
+    tools: ["Analisador de energia trifásico", "Software de simulação"],
+    norms: ["ANEEL PRODIST", "NBR 5410"],
+  },
+  sol_power_harmonics: {
+    title: "Distorção Harmônica",
+    severity: "medium",
+    steps: [
+      "Meça THD com analisador de qualidade de energia (máx. 5% — IEEE 519).",
+      "Identifique fontes: inversores de frequência, UPS, iluminação eletrônica.",
+      "Instale filtros passivos sintonizados nas ordens problemáticas (5ª, 7ª).",
+      "Considere filtro ativo se THD > 5% com fontes variáveis.",
+      "Verifique aquecimento excessivo no neutro (harmônicas de 3ª ordem).",
+      "Verifique aterramento de todos os equipamentos eletrônicos.",
+    ],
+    tools: ["Analisador de qualidade de energia", "Osciloscópio", "Filtros harmônicos"],
+    norms: ["IEEE 519", "IEC 61000-3-2", "NBR IEC 61000"],
+  },
+  sol_plc_power: {
+    title: "CLP sem Alimentação",
+    severity: "critical",
+    steps: [
+      "Verifique LED de POWER/RUN no módulo de CPU do CLP.",
+      "Meça tensão nos terminais de alimentação da fonte (24VDC ou 110/220VAC).",
+      "Verifique fusível interno da fonte do CLP (consulte manual).",
+      "Teste com fonte de alimentação externa se disponível.",
+      "Verifique se há sobrecarga no barramento de I/O.",
+      "Se fonte interna danificada: substitua o módulo de fonte.",
+    ],
+    tools: ["Multímetro", "Chave de fenda isolada", "Fonte 24VDC de teste"],
+    norms: ["NBR IEC 61131-2", "NR-10"],
+  },
+  sol_plc_input: {
+    title: "Falha em Entradas Digitais do CLP",
+    severity: "medium",
+    steps: [
+      "Verifique nível de tensão nos bornes de entrada (0V ou 24V para digital).",
+      "Use o software de programação para monitorar o estado lógico da entrada.",
+      "Teste o sensor/dispositivo de campo individualmente com multímetro.",
+      "Verifique cabo de campo: continuidade e isolação fase-terra.",
+      "Confirme a polaridade (NPN ou PNP) e a compatibilidade com o módulo.",
+      "Substitua o módulo de entrada se confirmado defeito no hardware.",
+    ],
+    tools: ["Multímetro", "Software TIA Portal / Studio 5000 / SoMachine"],
+    norms: ["NBR IEC 61131-2", "IEC 61000-4-2"],
+  },
+  sol_plc_output: {
+    title: "Falha em Saídas do CLP",
+    severity: "medium",
+    steps: [
+      "Monitore o bit de saída no software — confirme se o CLP está ativando.",
+      "Meça tensão nos bornes de saída quando ativado.",
+      "Verifique fusível de proteção da saída (normalmente 0.5–2A por saída).",
+      "Meça corrente da carga — verifique se não excede o rating da saída.",
+      "Se saída a relé: meça continuidade dos contatos do relé.",
+      "Se saída a transistor: substitua o módulo se sem tensão com bit ativo.",
+    ],
+    tools: ["Multímetro", "Software de programação do CLP"],
+    norms: ["NBR IEC 61131-2"],
+  },
+  sol_plc_program: {
+    title: "Programa do CLP Não Executa",
+    severity: "high",
+    steps: [
+      "Verifique se o CLP está em modo RUN (LED RUN aceso).",
+      "Leia o log de erros na CPU pelo software de programação.",
+      "Verifique watchdog timeout — pode indicar loop infinito ou ciclo longo demais.",
+      "Confirme se a memória da CPU não está cheia.",
+      "Compare o programa online com o backup para identificar divergências.",
+      "Faça download do programa backup se confirmada corrupção.",
+    ],
+    tools: ["Software de programação", "Cabo de programação", "Notebook"],
+    norms: ["IEC 61131-3", "NBR IEC 61508"],
+  },
+  sol_plc_comm: {
+    title: "Falha de Comunicação Industrial",
+    severity: "high",
+    steps: [
+      "Verifique resistores de terminação (120Ω) em Modbus RTU/RS-485.",
+      "Meça sinalização diferencial A-B com osciloscópio (±1.5V mínimo).",
+      "Verifique endereçamento dos nós — duplicidade causa colisão.",
+      "Confirme velocidade, paridade e bits de parada configurados.",
+      "Teste o cabo com testador de rede específico para Profibus/Modbus.",
+      "Verifique aterramento correto da blindagem do cabo (um único ponto).",
+    ],
+    tools: ["Osciloscópio", "Testador de rede Profibus/Modbus", "Multímetro"],
+    norms: ["IEC 61158", "NBR IEC 61000-5-2"],
+  },
+  sol_inst_calib: {
+    title: "Instrumento com Leitura Incorreta",
+    severity: "medium",
+    steps: [
+      "Compare a leitura com instrumento padrão calibrado (referência rastreável).",
+      "Verifique a data de validade do certificado de calibração.",
+      "Confirme configuração de range, unidade e tipo de sensor.",
+      "Verifique instalação correta: sensor de vazão no trecho reto (10× DN).",
+      "Realize ajuste de zero (com processo em condição de referência) e span.",
+      "Se erro > especificação do fabricante: enviar para laboratório INMETRO.",
+    ],
+    tools: ["Instrumento padrão calibrado", "Gerador de sinal 4-20mA"],
+    norms: ["ABNT NBR ISO/IEC 17025", "INMETRO VIM"],
+  },
+  sol_inst_noise: {
+    title: "Sinal Instável / Ruidoso",
+    severity: "medium",
+    steps: [
+      "Verifique aterramento do sensor e blindagem do cabo (aterrar apenas um ponto).",
+      "Separe fisicamente o cabo de sinal dos cabos de potência (mínimo 15cm).",
+      "Use cabo par trançado blindado para sinais 4-20mA.",
+      "Instale filtro RC na entrada do CLP (tempo de filtro adequado).",
+      "Verifique interferência de inversores de frequência próximos.",
+      "Adicione ferrite no cabo se interferência de alta frequência.",
+    ],
+    tools: ["Osciloscópio", "Multímetro RMS true"],
+    norms: ["IEC 61000-4-6", "NBR IEC 61000-5-2"],
+  },
+  sol_inst_power: {
+    title: "Sensor Sem Sinal / 0mA",
+    severity: "medium",
+    steps: [
+      "Verifique 24VDC nos terminais de alimentação do sensor.",
+      "Meça continuidade do cabo do sensor ao módulo de entrada.",
+      "Verifique se há curto no cabo (megôhmetro fase-terra).",
+      "Teste o sensor com fonte isolada de 24VDC.",
+      "Se sensor OK sem tensão: verifique fusível da linha de 24VDC.",
+      "Verifique módulo de I/O analógico do CLP (corrente de saída).",
+    ],
+    tools: ["Multímetro", "Megôhmetro", "Fonte 24VDC de teste"],
+    norms: ["IEC 60529"],
+  },
+  sol_inst_drift: {
+    title: "Deriva de Zero — Sensor",
+    severity: "low",
+    steps: [
+      "Documente a deriva ao longo do tempo (tendência linear ou aleatória?).",
+      "Verifique a temperatura de operação versus faixa especificada.",
+      "Para sensor de pressão: verifique pressão estática na medição diferencial.",
+      "Realize ajuste de zero com processo em condição de referência conhecida.",
+      "Confirme se a deriva está dentro da especificação do fabricante.",
+      "Se fora da especificação: recalibrar ou substituir o sensor.",
+    ],
+    tools: ["Instrumento padrão", "Banho termostático (se necessário)"],
+    norms: ["ABNT NBR ISO/IEC 17025"],
+  },
+  sol_safety_estop: {
+    title: "Parada de Emergência Travada",
+    severity: "critical",
+    steps: [
+      "NUNCA rearme sem investigar completamente a causa da parada.",
+      "Verifique se o botão de PE está pressionado ou travado.",
+      "Identifique a causa real: proteção real acionada ou falso disparo?",
+      "Cheque o circuito de segurança com o diagrama elétrico em mãos.",
+      "Verifique LEDs de status no relé de segurança.",
+      "Somente rearme após corrigir 100% da causa e documentar a ocorrência.",
+    ],
+    tools: ["Diagrama elétrico", "Multímetro", "Ferramenta isolada"],
+    norms: ["NR-12", "IEC 60204-1", "ISO 13850"],
+  },
+  sol_safety_relay: {
+    title: "Relé de Segurança com Falha",
+    severity: "critical",
+    steps: [
+      "Verifique a alimentação do relé de segurança (LED de alimentação).",
+      "Confirme os canais A e B da PE (ambos devem ser NC — normalmente fechado).",
+      "Meça a resistência dos contatos do botão de PE.",
+      "Verifique se há curto entre os canais A e B.",
+      "Verifique EDM — monitoramento de realimentação de contatos externos.",
+      "Substitua o relé se defeituoso (produto certificado SIL/PLd).",
+    ],
+    tools: ["Multímetro", "Diagrama de ligação"],
+    norms: ["IEC 62061", "ISO 13849", "NR-12"],
+  },
+  sol_safety_curtain: {
+    title: "Cortina de Luz com Falha",
+    severity: "critical",
+    steps: [
+      "Verifique LEDs de status do emissor e do receptor.",
+      "Limpe as lentes ópticas com pano limpo e isento de abrasivos.",
+      "Verifique o alinhamento mecânico entre emissor e receptor.",
+      "Meça a tensão de alimentação da cortina.",
+      "Verifique blindagem e aterramento do cabo.",
+      "Teste a função de mute/override e os intertravamentos.",
+    ],
+    tools: ["Multímetro", "Pano limpo sem abrasivos"],
+    norms: ["ISO 13849", "IEC 61496"],
+  },
+  sol_light_power: {
+    title: "Circuito de Iluminação Sem Energia",
+    severity: "medium",
+    steps: [
+      "Verifique o disjuntor do circuito de iluminação no quadro.",
+      "Cheque fusível de proteção do circuito.",
+      "Meça tensão na saída do quadro e nas luminárias.",
+      "Verifique continuidade do cabo com multímetro (modo Ω).",
+      "Teste os interruptores — meça tensão com interruptor acionado.",
+      "Verifique aterramento das caixas metálicas.",
+    ],
+    tools: ["Multímetro", "Detector de tensão sem contato"],
+    norms: ["NBR 5410", "NBR 5413"],
+  },
+  sol_light_burn: {
+    title: "Lâmpadas Queimam com Frequência",
+    severity: "low",
+    steps: [
+      "Meça a tensão no soquete: sobretensão > 5% acima do nominal queima lâmpadas.",
+      "Verifique compatibilidade: tipo de lâmpada × reator/driver.",
+      "Cheque temperatura no bocal LED (máx. 35°C na base).",
+      "Verifique qualidade de energia: harmônicas e flutuações de tensão.",
+      "Para vapor de mercúrio/sódio: evite ciclos excessivos de liga/desliga.",
+      "Substitua por LED de qualidade com certificação INMETRO/PBE.",
+    ],
+    tools: ["Multímetro", "Termômetro infravermelho", "Analisador de energia"],
+    norms: ["NBR IEC 62031", "INMETRO PBE para LED"],
+  },
+  sol_light_flicker: {
+    title: "Lâmpada Piscando",
+    severity: "low",
+    steps: [
+      "Verifique se a lâmpada está bem encaixada no soquete.",
+      "Meça a tensão no soquete em operação.",
+      "Verifique o reator ou driver LED.",
+      "Para LED: confirme compatibilidade com dimmer instalado.",
+      "Substitua a lâmpada para descartar defeito no bulbo.",
+      "Verifique conexões soltas no percurso do circuito.",
+    ],
+    tools: ["Multímetro", "Osciloscópio (para análise de flicker)"],
+    norms: ["IEC 61347-2-11"],
+  },
+};
+
+export default function Troubleshooting() {
+  const [history, setHistory] = useState<string[]>(["start"]);
+  const [currentNode, setCurrentNode] = useState<string>("start");
+  const [showSolution, setShowSolution] = useState<Solution | null>(null);
+
+  const node = TROUBLESHOOT_TREE[currentNode];
+
+  const handleOption = (next: string) => {
+    if (next.startsWith("sol_")) {
+      const sol = SOLUTIONS[next];
+      if (sol) setShowSolution(sol);
+    } else {
+      setHistory((prev) => [...prev, next]);
+      setCurrentNode(next);
+    }
+  };
+
+  const goBack = () => {
+    if (showSolution) {
+      setShowSolution(null);
+      return;
+    }
+    if (history.length > 1) {
+      const newHistory = history.slice(0, -1);
+      setHistory(newHistory);
+      setCurrentNode(newHistory[newHistory.length - 1]);
+    }
+  };
+
+  const reset = () => {
+    setHistory(["start"]);
+    setCurrentNode("start");
+    setShowSolution(null);
+  };
+
+  const severityColor = (s: string) => {
+    const map: Record<string, string> = {
+      critical: "#E8C8C8",
+      high: "#F0D9C8",
+      medium: "#F4E6BE",
+      low: "#D8E4D2",
+    };
+    return map[s] ?? "#D8E4D2";
+  };
+
+  const severityLabel = (s: string) => {
+    const map: Record<string, string> = {
+      critical: "Crítica — Parada Imediata",
+      high: "Alta Prioridade",
+      medium: "Atenção — Programar Manutenção",
+      low: "Baixa — Corretivo Simples",
+    };
+    return map[s] ?? s;
+  };
+
+  return (
+    <div>
+      <motion.div
+        initial={{ opacity: 0, y: 15 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.4 }}
+      >
+        {/* Header */}
+        <div className="flex items-center gap-3 mb-6">
+          <div className="w-10 h-10 rounded-xl flex items-center justify-center" style={{ background: "#E8C8C8" }}>
+            <Wrench size={20} color="#1F1C17" />
+          </div>
+          <div>
+            <h1 className="text-xl font-bold" style={{ color: "#1F1C17" }}>Troubleshooting</h1>
+            <p className="text-xs" style={{ color: "#A68A64" }}>
+              Diagnóstico guiado para sistemas elétricos e automação industrial
+            </p>
+          </div>
+        </div>
+
+        {/* Breadcrumb */}
+        <div className="flex items-center gap-1.5 mb-4 flex-wrap">
+          {history.map((_, i) => (
+            <div key={i} className="flex items-center gap-1.5">
+              {i > 0 && <ChevronRight size={12} style={{ color: "#A68A64" }} />}
+              <span
+                className="text-[10px] px-2 py-0.5 rounded-full"
+                style={{ background: "rgba(255,255,255,0.6)", color: "#A68A64" }}
+              >
+                {i === 0 ? "Início" : `Etapa ${i}`}
+              </span>
+            </div>
+          ))}
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          {/* Painel Principal */}
+          <div className="lg:col-span-2">
+            <AnimatePresence mode="wait">
+              {showSolution ? (
+                <motion.div
+                  key="solution"
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -10 }}
+                  className="p-6 rounded-xl"
+                  style={{ background: "rgba(255,255,255,0.7)", border: "1px solid rgba(31, 28, 23, 0.06)" }}
+                >
+                  <div className="flex items-center gap-3 mb-4">
+                    <div className="w-10 h-10 rounded-xl flex items-center justify-center"
+                      style={{ background: severityColor(showSolution.severity) }}>
+                      {showSolution.severity === "critical" || showSolution.severity === "high"
+                        ? <AlertTriangle size={20} color="#1F1C17" />
+                        : <CheckCircle size={20} color="#1F1C17" />}
+                    </div>
+                    <div>
+                      <h2 className="text-lg font-bold" style={{ color: "#1F1C17" }}>{showSolution.title}</h2>
+                      <span
+                        className="text-[10px] px-2 py-0.5 rounded-full font-semibold"
+                        style={{ background: severityColor(showSolution.severity), color: "#1F1C17" }}
+                      >
+                        {severityLabel(showSolution.severity)}
+                      </span>
+                    </div>
+                  </div>
+
+                  <p className="text-[10px] font-semibold uppercase tracking-wider mb-2" style={{ color: "#A68A64" }}>
+                    Procedimento de Diagnóstico
+                  </p>
+                  <div className="space-y-2 mb-4">
+                    {showSolution.steps.map((step, i) => (
+                      <motion.div key={i} initial={{ opacity: 0, x: -5 }} animate={{ opacity: 1, x: 0 }}
+                        transition={{ delay: i * 0.08 }}
+                        className="flex items-start gap-2.5 p-2.5 rounded-lg"
+                        style={{ background: "rgba(255,255,255,0.5)" }}>
+                        <span className="w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0 mt-0.5"
+                          style={{ background: "#1F1C17", color: "#F6EFE8" }}>{i + 1}</span>
+                        <span className="text-sm" style={{ color: "#1F1C17" }}>{step}</span>
+                      </motion.div>
+                    ))}
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3 mb-4">
+                    <div>
+                      <p className="text-[10px] font-semibold uppercase tracking-wider mb-2" style={{ color: "#A68A64" }}>Ferramentas</p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {showSolution.tools.map((t) => (
+                          <span key={t} className="text-[10px] px-2 py-1 rounded-full"
+                            style={{ background: "rgba(200,217,232,0.4)", color: "#1F1C17" }}>{t}</span>
+                        ))}
+                      </div>
+                    </div>
+                    {showSolution.norms && showSolution.norms.length > 0 && (
+                      <div>
+                        <p className="text-[10px] font-semibold uppercase tracking-wider mb-2" style={{ color: "#A68A64" }}>Normas</p>
+                        <div className="flex flex-wrap gap-1.5">
+                          {showSolution.norms.map((n) => (
+                            <span key={n} className="text-[10px] px-2 py-1 rounded-full"
+                              style={{ background: "rgba(232,200,200,0.4)", color: "#1F1C17" }}>{n}</span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex gap-2">
+                    <button onClick={goBack} className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-medium"
+                      style={{ background: "rgba(31,28,23,0.06)", color: "#1F1C17" }}>
+                      <ArrowLeft size={12} /> Voltar
+                    </button>
+                    <button onClick={reset} className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-medium"
+                      style={{ background: "rgba(31,28,23,0.06)", color: "#1F1C17" }}>
+                      <RotateCcw size={12} /> Novo Diagnóstico
+                    </button>
+                  </div>
+                </motion.div>
+              ) : node ? (
+                <motion.div key={currentNode} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -10 }} className="p-6 rounded-xl"
+                  style={{ background: "rgba(255,255,255,0.7)", border: "1px solid rgba(31, 28, 23, 0.06)" }}>
+                  <h2 className="text-lg font-semibold mb-2" style={{ color: "#1F1C17" }}>{node.question}</h2>
+                  {node.description && (
+                    <p className="text-xs mb-4" style={{ color: "#A68A64" }}>{node.description}</p>
+                  )}
+                  <div className="space-y-2">
+                    {node.options.map((opt, i) => (
+                      <motion.button key={opt.next} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
+                        transition={{ delay: i * 0.06 }} onClick={() => handleOption(opt.next)}
+                        className="w-full flex items-center gap-3 p-3.5 rounded-xl text-left transition-all duration-200"
+                        style={{ background: "rgba(255,255,255,0.6)", border: "1px solid rgba(31, 28, 23, 0.06)" }}
+                        onMouseEnter={(e) => {
+                          e.currentTarget.style.background = "rgba(255,255,255,0.9)";
+                          e.currentTarget.style.transform = "translateX(4px)";
+                          e.currentTarget.style.boxShadow = "0 2px 12px rgba(31,28,23,0.06)";
+                        }}
+                        onMouseLeave={(e) => {
+                          e.currentTarget.style.background = "rgba(255,255,255,0.6)";
+                          e.currentTarget.style.transform = "none";
+                          e.currentTarget.style.boxShadow = "none";
+                        }}>
+                        {opt.icon && (
+                          <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
+                            style={{ background: "rgba(31,28,23,0.06)" }}>
+                            <opt.icon size={14} color="#1F1C17" />
+                          </div>
+                        )}
+                        <span className="text-sm font-medium" style={{ color: "#1F1C17" }}>{opt.label}</span>
+                        <ChevronRight size={14} style={{ color: "#A68A64", marginLeft: "auto" }} />
+                      </motion.button>
+                    ))}
+                  </div>
+                  {history.length > 1 && (
+                    <button onClick={goBack}
+                      className="flex items-center gap-1.5 mt-4 px-4 py-2 rounded-lg text-xs font-medium"
+                      style={{ background: "rgba(31,28,23,0.06)", color: "#1F1C17" }}>
+                      <ArrowLeft size={12} /> Voltar
+                    </button>
+                  )}
+                </motion.div>
+              ) : null}
+            </AnimatePresence>
+          </div>
+
+          {/* Painel Lateral */}
+          <div>
+            <div className="p-4 rounded-xl mb-4"
+              style={{ background: "rgba(255,255,255,0.7)", border: "1px solid rgba(31, 28, 23, 0.06)" }}>
+              <p className="text-[10px] font-semibold uppercase tracking-wider mb-3" style={{ color: "#A68A64" }}>
+                Acesso Rápido
+              </p>
+              <div className="space-y-1.5">
+                {[
+                  { label: "Motores e Acionamentos", node: "motor_1", icon: Activity },
+                  { label: "Sistema de Energia", node: "power_1", icon: Zap },
+                  { label: "CLP / Automação", node: "plc_1", icon: Cpu },
+                  { label: "Instrumentação", node: "inst_1", icon: Radio },
+                  { label: "Segurança", node: "safety_1", icon: Shield },
+                  { label: "Iluminação", node: "light_1", icon: Lightbulb },
+                ].map((item) => (
+                  <button key={item.node}
+                    onClick={() => { setHistory(["start", item.node]); setCurrentNode(item.node); setShowSolution(null); }}
+                    className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs transition-all"
+                    style={{
+                      background: currentNode === item.node ? "#1F1C17" : "rgba(255,255,255,0.5)",
+                      color: currentNode === item.node ? "#F6EFE8" : "#1F1C17",
+                    }}>
+                    <item.icon size={12} />
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="p-4 rounded-xl"
+              style={{ background: "rgba(255,255,255,0.7)", border: "1px solid rgba(31, 28, 23, 0.06)" }}>
+              <p className="text-[10px] font-semibold uppercase tracking-wider mb-3" style={{ color: "#A68A64" }}>
+                Legenda de Severidade
+              </p>
+              <div className="space-y-1.5">
+                {[
+                  { color: "#E8C8C8", label: "Crítica — Parada imediata" },
+                  { color: "#F0D9C8", label: "Alta — Atenção prioritária" },
+                  { color: "#F4E6BE", label: "Média — Programar manutenção" },
+                  { color: "#D8E4D2", label: "Baixa — Corretivo simples" },
+                ].map((s) => (
+                  <div key={s.label} className="flex items-center gap-2">
+                    <div className="w-3 h-3 rounded-full shrink-0" style={{ background: s.color }} />
+                    <span className="text-[10px]" style={{ color: "#A68A64" }}>{s.label}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      </motion.div>
+    </div>
+  );
+}

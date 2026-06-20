@@ -1,0 +1,385 @@
+import { useState } from "react";
+import { motion } from "framer-motion";
+import {
+  FileText,
+  Download,
+  Copy,
+  Check,
+  Printer,
+} from "lucide-react";
+
+interface DocTemplate {
+  id: string;
+  name: string;
+  description: string;
+  sections: string[];
+}
+
+const TEMPLATES: DocTemplate[] = [
+  {
+    id: "relatorio-tecnico",
+    name: "Relatório Técnico",
+    description: "Relatório completo de análise técnica de instalação elétrica",
+    sections: [
+      "1. OBJETIVO",
+      "2. ESCOPO",
+      "3. REFERÊNCIAS NORMATIVAS",
+      "4. DESCRIÇÃO DO SISTEMA",
+      "5. DADOS TÉCNICOS",
+      "6. RESULTADOS OBTIDOS",
+      "7. CONCLUSÕES",
+      "8. RECOMENDAÇÕES",
+      "9. ANEXOS",
+    ],
+  },
+  {
+    id: "memorial-calc",
+    name: "Memorial de Cálculo",
+    description: "Memorial de cálculo elétrico conforme NBR 5410",
+    sections: [
+      "1. DADOS DO PROJETO",
+      "2. CRITERIO DA CAPACIDADE DE CONDUÇÃO DE CORRENTE",
+      "3. CRITERIO DA QUEDA DE TENSÃO",
+      "4. CRITERIO DA SELETIVIDADE",
+      "5. DIMENSIONAMENTO DOS CONDUTORES",
+      "6. DIMENSIONAMENTO DAS PROTEÇÕES",
+      "7. DIMENSIONAMENTO DO ATERRAMENTO",
+      "8. TABELA RESUMO",
+    ],
+  },
+  {
+    id: "ata-inspecao",
+    name: "ATA de Inspeção",
+    description: "Atestado Técnico de Aptidão para instalações elétricas",
+    sections: [
+      "1. IDENTIFICAÇÃO DA INSTALAÇÃO",
+      "2. RESPONSÁVEL TÉCNICO",
+      "3. DADOS DA INSTALAÇÃO",
+      "4. ATER RAMENTO",
+      "5. PROTEÇÃO CONTRA CONTATOS DIRETOS",
+      "6. PROTEÇÃO CONTRA CONTATOS INDIRETOS",
+      "7. VERIFICAÇÃO DAS PROTEÇÕES",
+      "8. CONCLUSÃO",
+      "9. ASSINATURAS",
+    ],
+  },
+  {
+    id: "lista-material",
+    name: "Lista de Materiais (BOM)",
+    description: "Bill of Materials para projeto elétrico",
+    sections: [
+      "1. CABOS E CONDUTORES",
+      "2. ELETRODUTOS E CANALETAS",
+      "3. QUADROS DE DISTRIBUIÇÃO",
+      "4. DISJUNTORES E FUSÍVEIS",
+      "5. CONTATORES E RELÉS",
+      "6. BORNES E TERMINAIS",
+      "7. TOMADAS E INTERRUPTORES",
+      "8. LUMINÁRIAS E LÂMPADAS",
+      "9. ATERRAMENTO",
+      "10. RESUMO DE CUSTOS",
+    ],
+  },
+  {
+    id: "procedimento-nr10",
+    name: "Procedimento NR-10",
+    description: "Procedimento de trabalho conforme NR-10",
+    sections: [
+      "1. OBJETIVO E ABRANGÊNCIA",
+      "2. RESPONSABILIDADES",
+      "3. EQUIPAMENTOS DE PROTEÇÃO INDIVIDUAL",
+      "4. EQUIPAMENTOS DE PROTEÇÃO COLETIVA",
+      "5. PROCEDIMENTOS DE BLOQUEIO (LOTO)",
+      "6. TESTE DE TENSÃO",
+      "7. ATERRAMENTO TEMPORÁRIO",
+      "8. PERMISSÃO DE TRABALHO",
+      "9. EMERGÊNCIA E SOCORRO",
+      "10. TREINAMENTOS EXIGIDOS",
+    ],
+  },
+];
+
+export default function Documentation() {
+  const [selectedTemplate, setSelectedTemplate] = useState<string>("relatorio-tecnico");
+  const [docTitle, setDocTitle] = useState("Relatório Técnico de Inspeção");
+  const [docClient, setDocClient] = useState("Cliente Exemplo LTDA");
+  const [docLocation, setDocLocation] = useState("São Paulo - SP");
+  const [docEngineer, setDocEngineer] = useState("Eng. Eletricista");
+  const [docDate, setDocDate] = useState(new Date().toISOString().split("T")[0]);
+  const [customText, setCustomText] = useState("");
+  const [copied, setCopied] = useState(false);
+
+  const template = TEMPLATES.find((t) => t.id === selectedTemplate)!;
+
+  const generateDocument = () => {
+    let doc = `${docTitle}\n`;
+    doc += `${"=".repeat(docTitle.length)}\n\n`;
+    doc += `Cliente: ${docClient}\n`;
+    doc += `Local: ${docLocation}\n`;
+    doc += `Responsável Técnico: ${docEngineer}\n`;
+    doc += `Data: ${new Date(docDate).toLocaleDateString("pt-BR")}\n\n`;
+    doc += `${"-".repeat(50)}\n\n`;
+
+    for (const section of template.sections) {
+      doc += `${section}\n`;
+      doc += `${"-".repeat(section.length)}\n\n`;
+      doc += `[Insira o conteúdo correspondente a esta seção]\n\n`;
+    }
+
+    if (customText.trim()) {
+      doc += `\n${"=".repeat(50)}\n`;
+      doc += `NOTAS ADICIONAIS\n`;
+      doc += `${"=".repeat(50)}\n\n`;
+      doc += `${customText}\n`;
+    }
+
+    doc += `\n${"=".repeat(50)}\n`;
+    doc += `Assinatura do Responsável Técnico: ___________________\n`;
+    doc += `CREA: ___________________\n`;
+
+    return doc;
+  };
+
+  const copyToClipboard = () => {
+    navigator.clipboard.writeText(generateDocument());
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  const downloadTxt = () => {
+    const blob = new Blob([generateDocument()], { type: "text/plain" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${selectedTemplate}_${docDate}.txt`;
+    a.click();
+  };
+
+  const printDoc = () => {
+    const printWindow = window.open("", "_blank");
+    if (!printWindow) return;
+    printWindow.document.write(`<pre>${generateDocument()}</pre>`);
+    printWindow.document.close();
+    printWindow.print();
+  };
+
+  return (
+    <div>
+      <motion.div
+        initial={{ opacity: 0, y: 15 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.4 }}
+      >
+        <div className="flex items-center gap-3 mb-6">
+          <div
+            className="w-10 h-10 rounded-xl flex items-center justify-center"
+            style={{ background: "#F0D9C8" }}
+          >
+            <FileText size={20} color="#1F1C17" />
+          </div>
+          <div>
+            <h1 className="text-xl font-bold" style={{ color: "#1F1C17" }}>
+              Documentação
+            </h1>
+            <p className="text-xs" style={{ color: "#A68A64" }}>
+              Gere modelos de documentos técnicos
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          {/* Template selector */}
+          <div className="space-y-4">
+            <div
+              className="p-4 rounded-xl"
+              style={{
+                background: "rgba(255,255,255,0.7)",
+                border: "1px solid rgba(31, 28, 23, 0.06)",
+              }}
+            >
+              <p className="text-[10px] font-semibold uppercase tracking-wider mb-3" style={{ color: "#A68A64" }}>
+                Modelos
+              </p>
+              <div className="space-y-1.5">
+                {TEMPLATES.map((t) => (
+                  <button
+                    key={t.id}
+                    onClick={() => setSelectedTemplate(t.id)}
+                    className="w-full text-left px-3 py-2.5 rounded-lg text-xs transition-all"
+                    style={{
+                      background: selectedTemplate === t.id ? "#1F1C17" : "rgba(255,255,255,0.4)",
+                      color: selectedTemplate === t.id ? "#F6EFE8" : "#1F1C17",
+                    }}
+                  >
+                    <p className="font-medium">{t.name}</p>
+                    <p className="text-[10px] mt-0.5" style={{ opacity: 0.6 }}>
+                      {t.description}
+                    </p>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div
+              className="p-4 rounded-xl"
+              style={{
+                background: "rgba(255,255,255,0.7)",
+                border: "1px solid rgba(31, 28, 23, 0.06)",
+              }}
+            >
+              <p className="text-[10px] font-semibold uppercase tracking-wider mb-3" style={{ color: "#A68A64" }}>
+                Estrutura do Documento
+              </p>
+              <div className="space-y-1.5">
+                {template.sections.map((s, i) => (
+                  <div key={i} className="flex items-center gap-2">
+                    <span className="w-5 h-5 rounded-full flex items-center justify-center text-[9px] font-bold" style={{ background: "rgba(31,28,23,0.06)", color: "#1F1C17" }}>
+                      {i + 1}
+                    </span>
+                    <span className="text-[11px]" style={{ color: "#1F1C17" }}>
+                      {s}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Form */}
+          <div
+            className="p-5 rounded-xl h-fit"
+            style={{
+              background: "rgba(255,255,255,0.7)",
+              border: "1px solid rgba(31, 28, 23, 0.06)",
+            }}
+          >
+            <p className="text-[10px] font-semibold uppercase tracking-wider mb-3" style={{ color: "#A68A64" }}>
+              Informações do Documento
+            </p>
+            <div className="space-y-3">
+              <div>
+                <label className="text-[10px] font-semibold uppercase tracking-wider mb-1 block" style={{ color: "#A68A64" }}>
+                  Título
+                </label>
+                <input
+                  type="text"
+                  value={docTitle}
+                  onChange={(e) => setDocTitle(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg text-sm border bg-white/60 focus:outline-none"
+                  style={{ borderColor: "rgba(31,28,23,0.1)", color: "#1F1C17" }}
+                />
+              </div>
+              <div>
+                <label className="text-[10px] font-semibold uppercase tracking-wider mb-1 block" style={{ color: "#A68A64" }}>
+                  Cliente
+                </label>
+                <input
+                  type="text"
+                  value={docClient}
+                  onChange={(e) => setDocClient(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg text-sm border bg-white/60 focus:outline-none"
+                  style={{ borderColor: "rgba(31,28,23,0.1)", color: "#1F1C17" }}
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-[10px] font-semibold uppercase tracking-wider mb-1 block" style={{ color: "#A68A64" }}>
+                    Local
+                  </label>
+                  <input
+                    type="text"
+                    value={docLocation}
+                    onChange={(e) => setDocLocation(e.target.value)}
+                    className="w-full px-3 py-2 rounded-lg text-sm border bg-white/60 focus:outline-none"
+                    style={{ borderColor: "rgba(31,28,23,0.1)", color: "#1F1C17" }}
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] font-semibold uppercase tracking-wider mb-1 block" style={{ color: "#A68A64" }}>
+                    Data
+                  </label>
+                  <input
+                    type="date"
+                    value={docDate}
+                    onChange={(e) => setDocDate(e.target.value)}
+                    className="w-full px-3 py-2 rounded-lg text-sm border bg-white/60 focus:outline-none"
+                    style={{ borderColor: "rgba(31,28,23,0.1)", color: "#1F1C17" }}
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="text-[10px] font-semibold uppercase tracking-wider mb-1 block" style={{ color: "#A68A64" }}>
+                  Responsável Técnico
+                </label>
+                <input
+                  type="text"
+                  value={docEngineer}
+                  onChange={(e) => setDocEngineer(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg text-sm border bg-white/60 focus:outline-none"
+                  style={{ borderColor: "rgba(31,28,23,0.1)", color: "#1F1C17" }}
+                />
+              </div>
+              <div>
+                <label className="text-[10px] font-semibold uppercase tracking-wider mb-1 block" style={{ color: "#A68A64" }}>
+                  Notas Adicionais
+                </label>
+                <textarea
+                  value={customText}
+                  onChange={(e) => setCustomText(e.target.value)}
+                  rows={4}
+                  placeholder="Insira observações ou notas adicionais..."
+                  className="w-full px-3 py-2 rounded-lg text-sm border bg-white/60 focus:outline-none resize-none"
+                  style={{ borderColor: "rgba(31,28,23,0.1)", color: "#1F1C17" }}
+                />
+              </div>
+            </div>
+
+            <div className="flex gap-2 mt-4">
+              <button
+                onClick={copyToClipboard}
+                className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium"
+                style={{ background: "#1F1C17", color: "#F6EFE8" }}
+              >
+                {copied ? <Check size={12} /> : <Copy size={12} />}
+                {copied ? "Copiado" : "Copiar"}
+              </button>
+              <button
+                onClick={downloadTxt}
+                className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium"
+                style={{ background: "rgba(200,217,232,0.5)", color: "#1F1C17" }}
+              >
+                <Download size={12} />
+              </button>
+              <button
+                onClick={printDoc}
+                className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium"
+                style={{ background: "rgba(216,228,210,0.5)", color: "#1F1C17" }}
+              >
+                <Printer size={12} />
+              </button>
+            </div>
+          </div>
+
+          {/* Preview */}
+          <div
+            className="p-4 rounded-xl"
+            style={{
+              background: "rgba(255,255,255,0.7)",
+              border: "1px solid rgba(31, 28, 23, 0.06)",
+            }}
+          >
+            <p className="text-[10px] font-semibold uppercase tracking-wider mb-3" style={{ color: "#A68A64" }}>
+              Pré-visualização
+            </p>
+            <pre
+              className="text-[11px] leading-relaxed whitespace-pre-wrap font-mono p-3 rounded-lg overflow-y-auto max-h-[500px]"
+              style={{ background: "rgba(255,255,255,0.5)", color: "#1F1C17" }}
+            >
+              {generateDocument()}
+            </pre>
+          </div>
+        </div>
+      </motion.div>
+    </div>
+  );
+}

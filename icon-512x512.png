@@ -1,0 +1,450 @@
+import { useState, useCallback } from "react";
+import { motion } from "framer-motion";
+import {
+  ArrowLeftRight,
+  Zap,
+  Thermometer,
+  Waves,
+  Magnet,
+  Clock,
+  Ruler,
+  Weight,
+  RotateCcw,
+} from "lucide-react";
+
+interface UnitCategory {
+  id: string;
+  label: string;
+  icon: React.ElementType;
+  units: { label: string; factor: number; offset?: number }[];
+  baseIndex: number;
+}
+
+const CATEGORIES: UnitCategory[] = [
+  {
+    id: "voltage",
+    label: "Tensão",
+    icon: Zap,
+    baseIndex: 1,
+    units: [
+      { label: "V", factor: 1 },
+      { label: "kV", factor: 1000 },
+      { label: "mV", factor: 0.001 },
+      { label: "μV", factor: 0.000001 },
+    ],
+  },
+  {
+    id: "current",
+    label: "Corrente",
+    icon: Waves,
+    baseIndex: 0,
+    units: [
+      { label: "A", factor: 1 },
+      { label: "kA", factor: 1000 },
+      { label: "mA", factor: 0.001 },
+      { label: "μA", factor: 0.000001 },
+    ],
+  },
+  {
+    id: "power",
+    label: "Potência",
+    icon: Zap,
+    baseIndex: 0,
+    units: [
+      { label: "W", factor: 1 },
+      { label: "kW", factor: 1000 },
+      { label: "MW", factor: 1000000 },
+      { label: "CV", factor: 735.5 },
+      { label: "HP", factor: 745.7 },
+      { label: "mW", factor: 0.001 },
+    ],
+  },
+  {
+    id: "resistance",
+    label: "Resistência",
+    icon: Waves,
+    baseIndex: 0,
+    units: [
+      { label: "Ω", factor: 1 },
+      { label: "kΩ", factor: 1000 },
+      { label: "MΩ", factor: 1000000 },
+      { label: "mΩ", factor: 0.001 },
+    ],
+  },
+  {
+    id: "frequency",
+    label: "Frequência",
+    icon: Waves,
+    baseIndex: 0,
+    units: [
+      { label: "Hz", factor: 1 },
+      { label: "kHz", factor: 1000 },
+      { label: "MHz", factor: 1000000 },
+      { label: "GHz", factor: 1000000000 },
+      { label: "rpm", factor: 1 / 60 },
+    ],
+  },
+  {
+    id: "temperature",
+    label: "Temperatura",
+    icon: Thermometer,
+    baseIndex: 0,
+    units: [
+      { label: "°C", factor: 1, offset: 0 },
+      { label: "°F", factor: 5 / 9, offset: -32 },
+      { label: "K", factor: 1, offset: -273.15 },
+    ],
+  },
+  {
+    id: "length",
+    label: "Comprimento",
+    icon: Ruler,
+    baseIndex: 2,
+    units: [
+      { label: "m", factor: 1 },
+      { label: "km", factor: 1000 },
+      { label: "cm", factor: 0.01 },
+      { label: "mm", factor: 0.001 },
+      { label: "pol", factor: 0.0254 },
+      { label: "ft", factor: 0.3048 },
+    ],
+  },
+  {
+    id: "area",
+    label: "Área",
+    icon: Ruler,
+    baseIndex: 1,
+    units: [
+      { label: "m²", factor: 1 },
+      { label: "cm²", factor: 0.0001 },
+      { label: "mm²", factor: 0.000001 },
+      { label: "pol²", factor: 0.00064516 },
+    ],
+  },
+  {
+    id: "force",
+    label: "Força / Torque",
+    icon: Magnet,
+    baseIndex: 0,
+    units: [
+      { label: "N", factor: 1 },
+      { label: "kgf", factor: 9.80665 },
+      { label: "lbf", factor: 4.44822 },
+      { label: "N.m", factor: 1 },
+      { label: "kgf.m", factor: 9.80665 },
+      { label: "lbf.ft", factor: 1.35582 },
+    ],
+  },
+  {
+    id: "time",
+    label: "Tempo",
+    icon: Clock,
+    baseIndex: 0,
+    units: [
+      { label: "s", factor: 1 },
+      { label: "min", factor: 60 },
+      { label: "h", factor: 3600 },
+      { label: "ms", factor: 0.001 },
+    ],
+  },
+  {
+    id: "pressure",
+    label: "Pressão",
+    icon: Weight,
+    baseIndex: 0,
+    units: [
+      { label: "Pa", factor: 1 },
+      { label: "kPa", factor: 1000 },
+      { label: "bar", factor: 100000 },
+      { label: "psi", factor: 6894.76 },
+      { label: "atm", factor: 101325 },
+      { label: "mmHg", factor: 133.322 },
+    ],
+  },
+];
+
+export default function Converter() {
+  const [activeCat, setActiveCat] = useState<string>("voltage");
+  const [inputValue, setInputValue] = useState<string>("1");
+  const [fromUnit, setFromUnit] = useState<number>(0);
+  const [toUnit, setToUnit] = useState<number>(1);
+
+  const category = CATEGORIES.find((c) => c.id === activeCat)!;
+
+  const convert = useCallback(() => {
+    const val = parseFloat(inputValue);
+    if (isNaN(val)) return "---";
+
+    const from = category.units[fromUnit];
+    const to = category.units[toUnit];
+
+    // Special case for temperature
+    if (activeCat === "temperature") {
+      // Convert to Celsius first
+      let celsius: number;
+      if (from.offset !== undefined) {
+        celsius = (val + from.offset) * from.factor;
+      } else {
+        celsius = val * from.factor;
+      }
+      // Convert from Celsius to target
+      if (to.offset !== undefined) {
+        return (celsius / to.factor - to.offset).toPrecision(6);
+      }
+      return (celsius / to.factor).toPrecision(6);
+    }
+
+    // For force/torque, keep same dimension (N, kgf, lbf are force; N.m, kgf.m, lbf.ft are torque)
+    const base = val * from.factor;
+    const result = base / to.factor;
+
+    if (result === 0) return "0";
+    if (result < 0.000001) return result.toExponential(4);
+    if (result < 0.001) return result.toPrecision(6);
+    if (result < 1) return result.toFixed(6);
+    if (result < 1000) return result.toFixed(4);
+    if (result < 1000000) return result.toFixed(2);
+    return result.toExponential(4);
+  }, [inputValue, fromUnit, toUnit, category, activeCat]);
+
+  const handleCategoryChange = (catId: string) => {
+    setActiveCat(catId);
+    const cat = CATEGORIES.find((c) => c.id === catId)!;
+    setFromUnit(0);
+    setToUnit(cat.units.length > 1 ? 1 : 0);
+  };
+
+  return (
+    <div>
+      <motion.div
+        initial={{ opacity: 0, y: 15 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.4 }}
+      >
+        <div className="flex items-center gap-3 mb-6">
+          <div
+            className="w-10 h-10 rounded-xl flex items-center justify-center"
+            style={{ background: "#F4E6BE" }}
+          >
+            <ArrowLeftRight size={20} color="#1F1C17" />
+          </div>
+          <div>
+            <h1 className="text-xl font-bold" style={{ color: "#1F1C17" }}>
+              Conversor de Unidades
+            </h1>
+            <p className="text-xs" style={{ color: "#A68A64" }}>
+              Grandezas elétricas e físicas para engenharia
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          {/* Categories */}
+          <div
+            className="p-4 rounded-xl h-fit"
+            style={{
+              background: "rgba(255,255,255,0.7)",
+              border: "1px solid rgba(31, 28, 23, 0.06)",
+            }}
+          >
+            <p
+              className="text-[10px] font-semibold uppercase tracking-wider mb-3"
+              style={{ color: "#A68A64" }}
+            >
+              Categorias
+            </p>
+            <div className="space-y-1">
+              {CATEGORIES.map((cat) => (
+                <button
+                  key={cat.id}
+                  onClick={() => handleCategoryChange(cat.id)}
+                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs transition-all"
+                  style={{
+                    background: activeCat === cat.id ? "#1F1C17" : "rgba(255,255,255,0.4)",
+                    color: activeCat === cat.id ? "#F6EFE8" : "#1F1C17",
+                  }}
+                >
+                  <cat.icon size={14} />
+                  <span className="font-medium">{cat.label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Converter Panel */}
+          <motion.div
+            key={activeCat}
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.3 }}
+            className="lg:col-span-2 p-6 rounded-xl"
+            style={{
+              background: "rgba(255,255,255,0.7)",
+              border: "1px solid rgba(31, 28, 23, 0.06)",
+            }}
+          >
+            <h2 className="text-sm font-semibold mb-4" style={{ color: "#1F1C17" }}>
+              {category.label}
+            </h2>
+
+            {/* Input */}
+            <div className="flex items-center gap-4 mb-6">
+              <div className="flex-1">
+                <label
+                  className="text-[10px] font-semibold uppercase tracking-wider mb-1 block"
+                  style={{ color: "#A68A64" }}
+                >
+                  Valor
+                </label>
+                <input
+                  type="number"
+                  value={inputValue}
+                  onChange={(e) => setInputValue(e.target.value)}
+                  className="w-full px-4 py-3 rounded-xl text-lg font-semibold border bg-white/60 focus:outline-none focus:ring-2"
+                  style={{
+                    borderColor: "rgba(31,28,23,0.1)",
+                    color: "#1F1C17",
+                  }}
+                />
+              </div>
+            </div>
+
+            {/* From / To */}
+            <div className="grid grid-cols-2 gap-4 mb-6">
+              <div>
+                <label
+                  className="text-[10px] font-semibold uppercase tracking-wider mb-1 block"
+                  style={{ color: "#A68A64" }}
+                >
+                  De
+                </label>
+                <select
+                  value={fromUnit}
+                  onChange={(e) => setFromUnit(Number(e.target.value))}
+                  className="w-full px-3 py-2.5 rounded-lg text-sm border bg-white/60 focus:outline-none focus:ring-2"
+                  style={{
+                    borderColor: "rgba(31,28,23,0.1)",
+                    color: "#1F1C17",
+                  }}
+                >
+                  {category.units.map((u, i) => (
+                    <option key={i} value={i}>
+                      {u.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label
+                  className="text-[10px] font-semibold uppercase tracking-wider mb-1 block"
+                  style={{ color: "#A68A64" }}
+                >
+                  Para
+                </label>
+                <select
+                  value={toUnit}
+                  onChange={(e) => setToUnit(Number(e.target.value))}
+                  className="w-full px-3 py-2.5 rounded-lg text-sm border bg-white/60 focus:outline-none focus:ring-2"
+                  style={{
+                    borderColor: "rgba(31,28,23,0.1)",
+                    color: "#1F1C17",
+                  }}
+                >
+                  {category.units.map((u, i) => (
+                    <option key={i} value={i}>
+                      {u.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {/* Result */}
+            <div
+              className="p-5 rounded-xl text-center mb-4"
+              style={{ background: "rgba(200, 217, 232, 0.3)" }}
+            >
+              <p
+                className="text-[10px] font-semibold uppercase tracking-wider mb-2"
+                style={{ color: "#A68A64" }}
+              >
+                Resultado
+              </p>
+              <p className="text-3xl font-bold" style={{ color: "#1F1C17" }}>
+                {convert()}{" "}
+                <span className="text-lg" style={{ color: "#A68A64" }}>
+                  {category.units[toUnit].label}
+                </span>
+              </p>
+            </div>
+
+            {/* Swap button */}
+            <div className="flex justify-center mb-4">
+              <button
+                onClick={() => {
+                  const temp = fromUnit;
+                  setFromUnit(toUnit);
+                  setToUnit(temp);
+                }}
+                className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-medium transition-all"
+                style={{ background: "rgba(31,28,23,0.06)", color: "#1F1C17" }}
+              >
+                <RotateCcw size={12} />
+                Inverter Unidades
+              </button>
+            </div>
+
+            {/* Common conversions table */}
+            <div>
+              <p
+                className="text-[10px] font-semibold uppercase tracking-wider mb-2"
+                style={{ color: "#A68A64" }}
+              >
+                Tabela de Referência
+              </p>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                {category.units.map((u, i) => {
+                  if (i === fromUnit) return null;
+                  const val = parseFloat(inputValue) || 0;
+                  let result: number;
+                  if (activeCat === "temperature") {
+                    const from = category.units[fromUnit];
+                    let celsius: number;
+                    if (from.offset !== undefined) {
+                      celsius = (val + from.offset) * from.factor;
+                    } else {
+                      celsius = val * from.factor;
+                    }
+                    if (u.offset !== undefined) {
+                      result = celsius / u.factor - u.offset;
+                    } else {
+                      result = celsius / u.factor;
+                    }
+                  } else {
+                    result = (val * category.units[fromUnit].factor) / u.factor;
+                  }
+                  return (
+                    <div
+                      key={i}
+                      className="px-3 py-2 rounded-lg"
+                      style={{ background: "rgba(255,255,255,0.5)" }}
+                    >
+                      <span className="text-[10px]" style={{ color: "#A68A64" }}>
+                        {u.label}
+                      </span>
+                      <p className="text-sm font-semibold" style={{ color: "#1F1C17" }}>
+                        {result < 0.001
+                          ? result.toExponential(3)
+                          : result.toFixed(4)}
+                      </p>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </motion.div>
+        </div>
+      </motion.div>
+    </div>
+  );
+}

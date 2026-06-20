@@ -1,0 +1,526 @@
+import React, { useState, useRef, useCallback } from "react";
+import { motion } from "framer-motion";
+import {
+  CircuitBoard,
+  Download,
+  Plus,
+  Trash2,
+  Undo,
+  Save,
+  Zap,
+  Sun,
+  Battery,
+  CircleDot,
+  ToggleLeft,
+  Lightbulb,
+  Fan,
+  Plug,
+  Waves,
+  Thermometer,
+  Activity,
+  RotateCcw,
+} from "lucide-react";
+
+interface DiagramComponent {
+  id: string;
+  type: string;
+  x: number;
+  y: number;
+  label: string;
+  rotation: number;
+}
+
+const COMPONENT_TYPES = [
+  { type: "source", label: "Fonte CA", icon: Zap, color: "#E8C8C8" },
+  { type: "dc_source", label: "Fonte CC", icon: Battery, color: "#E2D4E8" },
+  { type: "resistor", label: "Resistor", icon: Waves, color: "#F0D9C8" },
+  { type: "inductor", label: "Indutor", icon: CircleDot, color: "#C8D9E8" },
+  { type: "capacitor", label: "Capacitor", icon: Sun, color: "#F4E6BE" },
+  { type: "switch", label: "Interruptor", icon: ToggleLeft, color: "#D8E4D2" },
+  { type: "lamp", label: "Lâmpada", icon: Lightbulb, color: "#F4E6BE" },
+  { type: "motor", label: "Motor", icon: Fan, color: "#C8D9E8" },
+  { type: "outlet", label: "Tomada", icon: Plug, color: "#F0D9C8" },
+  { type: "ground", label: "Terra", icon: Activity, color: "#D8E4D2" },
+  { type: "transformer", label: "Transformador", icon: Zap, color: "#E2D4E8" },
+  { type: "fuse", label: "Fusível", icon: Thermometer, color: "#E8C8C8" },
+];
+
+export default function Diagrams() {
+  const [components, setComponents] = useState<DiagramComponent[]>([]);
+  const [selectedTool, setSelectedTool] = useState<string>("select");
+  const [selectedComp, setSelectedComp] = useState<string | null>(null);
+  const [diagramName, setDiagramName] = useState("Diagrama Sem Título");
+  const [showGrid, setShowGrid] = useState(true);
+  const canvasRef = useRef<SVGSVGElement>(null);
+  const dragRef = useRef<{ id: string; offsetX: number; offsetY: number } | null>(null);
+
+  const addComponent = (type: string) => {
+    const compType = COMPONENT_TYPES.find((c) => c.type === type);
+    if (!compType) return;
+    const newComp: DiagramComponent = {
+      id: `comp_${Date.now()}`,
+      type,
+      x: 200 + Math.random() * 100,
+      y: 150 + Math.random() * 80,
+      label: compType.label,
+      rotation: 0,
+    };
+    setComponents((prev) => [...prev, newComp]);
+    setSelectedComp(newComp.id);
+  };
+
+  const handleCanvasClick = useCallback(
+    (e: React.MouseEvent<SVGSVGElement>) => {
+      if (selectedTool !== "select" && selectedTool !== "wire") {
+        const svg = canvasRef.current;
+        if (!svg) return;
+        const rect = svg.getBoundingClientRect();
+        const x = ((e.clientX - rect.left) / rect.width) * 800;
+        const y = ((e.clientY - rect.top) / rect.height) * 600;
+
+        const compType = COMPONENT_TYPES.find((c) => c.type === selectedTool);
+        if (compType) {
+          const newComp: DiagramComponent = {
+            id: `comp_${Date.now()}`,
+            type: selectedTool,
+            x,
+            y,
+            label: compType.label,
+            rotation: 0,
+          };
+          setComponents((prev) => [...prev, newComp]);
+        }
+      }
+    },
+    [selectedTool]
+  );
+
+  const handleMouseDown = (e: React.MouseEvent, compId: string) => {
+    e.stopPropagation();
+    if (selectedTool !== "select") return;
+    setSelectedComp(compId);
+    const svg = canvasRef.current;
+    if (!svg) return;
+    const rect = svg.getBoundingClientRect();
+    const comp = components.find((c) => c.id === compId);
+    if (!comp) return;
+    const mouseX = ((e.clientX - rect.left) / rect.width) * 800;
+    const mouseY = ((e.clientY - rect.top) / rect.height) * 600;
+    dragRef.current = {
+      id: compId,
+      offsetX: mouseX - comp.x,
+      offsetY: mouseY - comp.y,
+    };
+  };
+
+  const handleMouseMove = useCallback(
+    (e: React.MouseEvent<SVGSVGElement>) => {
+      if (!dragRef.current) return;
+      const svg = canvasRef.current;
+      if (!svg) return;
+      const rect = svg.getBoundingClientRect();
+      const x = ((e.clientX - rect.left) / rect.width) * 800 - dragRef.current.offsetX;
+      const y = ((e.clientY - rect.top) / rect.height) * 600 - dragRef.current.offsetY;
+      setComponents((prev) =>
+        prev.map((c) =>
+          c.id === dragRef.current!.id ? { ...c, x, y } : c
+        )
+      );
+    },
+    []
+  );
+
+  const handleMouseUp = useCallback(() => {
+    dragRef.current = null;
+  }, []);
+
+  const deleteComponent = (id: string) => {
+    setComponents((prev) => prev.filter((c) => c.id !== id));
+    setSelectedComp(null);
+  };
+
+  const rotateComponent = (id: string) => {
+    setComponents((prev) =>
+      prev.map((c) => (c.id === id ? { ...c, rotation: (c.rotation + 90) % 360 } : c))
+    );
+  };
+
+  const exportSVG = () => {
+    const svg = canvasRef.current;
+    if (!svg) return;
+    const serializer = new XMLSerializer();
+    const source = serializer.serializeToString(svg);
+    const blob = new Blob([source], { type: "image/svg+xml;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${diagramName.replace(/\s+/g, "_")}.svg`;
+    a.click();
+  };
+
+  const exportPNG = () => {
+    const svg = canvasRef.current;
+    if (!svg) return;
+    const serializer = new XMLSerializer();
+    const source = serializer.serializeToString(svg);
+    const img = new Image();
+    const svgBlob = new Blob([source], { type: "image/svg+xml;charset=utf-8" });
+    const url = URL.createObjectURL(svgBlob);
+    img.onload = () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 800;
+      canvas.height = 600;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
+      ctx.fillStyle = "#FAFAF8";
+      ctx.fillRect(0, 0, 800, 600);
+      ctx.drawImage(img, 0, 0);
+      canvas.toBlob((blob) => {
+        if (!blob) return;
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = `${diagramName.replace(/\s+/g, "_")}.png`;
+        a.click();
+      });
+    };
+    img.src = url;
+  };
+
+  const clearCanvas = () => {
+    setComponents([]);
+    setSelectedComp(null);
+  };
+
+  const renderComponent = (comp: DiagramComponent) => {
+    const isSelected = selectedComp === comp.id;
+    const { x, y, rotation, type } = comp;
+
+    const componentRenderers: Record<string, React.ReactElement> = {
+      source: (
+        <g>
+          <circle cx={0} cy={0} r="20" fill="none" stroke="#1F1C17" strokeWidth="2" />
+          <text x="0" y="-28" textAnchor="middle" fill="#1F1C17" fontSize="10" fontWeight="500">{comp.label}</text>
+          <text x="0" y="5" textAnchor="middle" fill="#1F1C17" fontSize="14">~</text>
+          <line x1="-20" y1="0" x2="-30" y2="0" stroke="#1F1C17" strokeWidth="1.5" />
+          <line x1="20" y1="0" x2="30" y2="0" stroke="#1F1C17" strokeWidth="1.5" />
+        </g>
+      ),
+      dc_source: (
+        <g>
+          <circle cx={0} cy={0} r="20" fill="none" stroke="#1F1C17" strokeWidth="2" />
+          <text x="0" y="-28" textAnchor="middle" fill="#1F1C17" fontSize="10" fontWeight="500">{comp.label}</text>
+          <line x1="-8" y1="-10" x2="-8" y2="10" stroke="#1F1C17" strokeWidth="2.5" />
+          <line x1="8" y1="-6" x2="8" y2="6" stroke="#1F1C17" strokeWidth="2.5" />
+          <text x="-14" y="4" fill="#1F1C17" fontSize="8">+</text>
+          <line x1="-20" y1="0" x2="-30" y2="0" stroke="#1F1C17" strokeWidth="1.5" />
+          <line x1="20" y1="0" x2="30" y2="0" stroke="#1F1C17" strokeWidth="1.5" />
+        </g>
+      ),
+      resistor: (
+        <g>
+          <rect x="-20" y="-6" width="40" height="12" rx="2" fill="none" stroke="#1F1C17" strokeWidth="1.5" />
+          <line x1="-30" y1="0" x2="-20" y2="0" stroke="#1F1C17" strokeWidth="1.5" />
+          <line x1="20" y1="0" x2="30" y2="0" stroke="#1F1C17" strokeWidth="1.5" />
+          <text x="0" y="-12" textAnchor="middle" fill="#1F1C17" fontSize="9">R</text>
+        </g>
+      ),
+      inductor: (
+        <g>
+          <path d="M-20,0 Q-15,-8 -10,0 Q-5,-8 0,0 Q5,-8 10,0 Q15,-8 20,0" fill="none" stroke="#1F1C17" strokeWidth="1.5" />
+          <line x1="-30" y1="0" x2="-20" y2="0" stroke="#1F1C17" strokeWidth="1.5" />
+          <line x1="20" y1="0" x2="30" y2="0" stroke="#1F1C17" strokeWidth="1.5" />
+          <text x="0" y="-12" textAnchor="middle" fill="#1F1C17" fontSize="9">L</text>
+        </g>
+      ),
+      capacitor: (
+        <g>
+          <line x1="-6" y1="-12" x2="-6" y2="12" stroke="#1F1C17" strokeWidth="2" />
+          <line x1="6" y1="-12" x2="6" y2="12" stroke="#1F1C17" strokeWidth="2" />
+          <line x1="-30" y1="0" x2="-6" y2="0" stroke="#1F1C17" strokeWidth="1.5" />
+          <line x1="6" y1="0" x2="30" y2="0" stroke="#1F1C17" strokeWidth="1.5" />
+          <text x="0" y="-18" textAnchor="middle" fill="#1F1C17" fontSize="9">C</text>
+        </g>
+      ),
+      switch: (
+        <g>
+          <circle cx="-15" cy="0" r="3" fill="#1F1C17" />
+          <circle cx="15" cy="0" r="3" fill="#1F1C17" />
+          <line x1="-15" y1="0" x2="12" y2="-12" stroke="#1F1C17" strokeWidth="1.5" />
+          <line x1="-30" y1="0" x2="-15" y2="0" stroke="#1F1C17" strokeWidth="1.5" />
+          <line x1="15" y1="0" x2="30" y2="0" stroke="#1F1C17" strokeWidth="1.5" />
+        </g>
+      ),
+      lamp: (
+        <g>
+          <circle cx={0} cy={0} r="16" fill="none" stroke="#1F1C17" strokeWidth="1.5" />
+          <line x1="-8" y1="-8" x2="8" y2="8" stroke="#1F1C17" strokeWidth="1" />
+          <line x1="8" y1="-8" x2="-8" y2="8" stroke="#1F1C17" strokeWidth="1" />
+          <line x1="-30" y1="0" x2="-16" y2="0" stroke="#1F1C17" strokeWidth="1.5" />
+          <line x1="16" y1="0" x2="30" y2="0" stroke="#1F1C17" strokeWidth="1.5" />
+        </g>
+      ),
+      motor: (
+        <g>
+          <circle cx={0} cy={0} r="20" fill="none" stroke="#1F1C17" strokeWidth="2" />
+          <text x="0" y="5" textAnchor="middle" fill="#1F1C17" fontSize="12" fontWeight="bold">M</text>
+          <text x="0" y="-28" textAnchor="middle" fill="#1F1C17" fontSize="10" fontWeight="500">{comp.label}</text>
+          <line x1="-20" y1="0" x2="-30" y2="0" stroke="#1F1C17" strokeWidth="1.5" />
+          <line x1="20" y1="0" x2="30" y2="0" stroke="#1F1C17" strokeWidth="1.5" />
+        </g>
+      ),
+      outlet: (
+        <g>
+          <circle cx={0} cy={0} r="14" fill="none" stroke="#1F1C17" strokeWidth="1.5" />
+          <rect x="-3" y="-6" width="2" height="8" rx="1" fill="#1F1C17" />
+          <rect x="3" y="-6" width="2" height="8" rx="1" fill="#1F1C17" />
+          <line x1="0" y1="0" x2="-30" y2="0" stroke="#1F1C17" strokeWidth="1.5" />
+        </g>
+      ),
+      ground: (
+        <g>
+          <line x1="0" y1="-15" x2="0" y2="0" stroke="#1F1C17" strokeWidth="1.5" />
+          <line x1="-15" y1="0" x2="15" y2="0" stroke="#1F1C17" strokeWidth="2" />
+          <line x1="-10" y1="5" x2="10" y2="5" stroke="#1F1C17" strokeWidth="1.5" />
+          <line x1="-5" y1="10" x2="5" y2="10" stroke="#1F1C17" strokeWidth="1" />
+          <line x1="0" y1="-15" x2="0" y2="-30" stroke="#1F1C17" strokeWidth="1.5" />
+        </g>
+      ),
+      transformer: (
+        <g>
+          <circle cx="-6" cy={0} r="16" fill="none" stroke="#1F1C17" strokeWidth="1.5" />
+          <circle cx="6" cy={0} r="16" fill="none" stroke="#1F1C17" strokeWidth="1.5" />
+          <text x="0" y="-24" textAnchor="middle" fill="#1F1C17" fontSize="9" fontWeight="500">{comp.label}</text>
+          <line x1="-22" y1="0" x2="-30" y2="0" stroke="#1F1C17" strokeWidth="1.5" />
+          <line x1="22" y1="0" x2="30" y2="0" stroke="#1F1C17" strokeWidth="1.5" />
+        </g>
+      ),
+      fuse: (
+        <g>
+          <rect x="-18" y="-5" width="36" height="10" rx="2" fill="none" stroke="#1F1C17" strokeWidth="1.5" />
+          <line x1="-10" y1="-3" x2="10" y2="-3" stroke="#1F1C17" strokeWidth="0.8" />
+          <line x1="-10" y1="0" x2="10" y2="0" stroke="#1F1C17" strokeWidth="0.8" />
+          <line x1="-10" y1="3" x2="10" y2="3" stroke="#1F1C17" strokeWidth="0.8" />
+          <line x1="-30" y1="0" x2="-18" y2="0" stroke="#1F1C17" strokeWidth="1.5" />
+          <line x1="18" y1="0" x2="30" y2="0" stroke="#1F1C17" strokeWidth="1.5" />
+        </g>
+      ),
+    };
+
+    return (
+      <g
+        key={comp.id}
+        transform={`translate(${x}, ${y}) rotate(${rotation})`}
+        onMouseDown={(e) => handleMouseDown(e as unknown as React.MouseEvent, comp.id)}
+        style={{ cursor: selectedTool === "select" ? "move" : "pointer" }}
+      >
+        {isSelected && (
+          <rect
+            x="-35"
+            y="-35"
+            width="70"
+            height="70"
+            rx="6"
+            fill="rgba(200, 217, 232, 0.2)"
+            stroke="#C8D9E8"
+            strokeWidth="1"
+            strokeDasharray="4 2"
+          />
+        )}
+        {componentRenderers[type] || componentRenderers["source"]}
+      </g>
+    );
+  };
+
+  return (
+    <div>
+      <motion.div
+        initial={{ opacity: 0, y: 15 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.4 }}
+      >
+        <div className="flex items-center gap-3 mb-4">
+          <div className="w-10 h-10 rounded-xl flex items-center justify-center" style={{ background: "#D8E4D2" }}>
+            <CircuitBoard size={20} color="#1F1C17" />
+          </div>
+          <div>
+            <h1 className="text-xl font-bold" style={{ color: "#1F1C17" }}>
+              Editor de Diagramas
+            </h1>
+            <p className="text-xs" style={{ color: "#A68A64" }}>
+              Crie diagramas elétricos unifilares e esquemáticos
+            </p>
+          </div>
+        </div>
+
+        {/* Toolbar */}
+        <div className="flex flex-wrap items-center gap-2 mb-4">
+          <input
+            type="text"
+            value={diagramName}
+            onChange={(e) => setDiagramName(e.target.value)}
+            className="px-3 py-1.5 rounded-lg text-sm border bg-white/60 focus:outline-none focus:ring-2 mr-2"
+            style={{ borderColor: "rgba(31,28,23,0.1)", color: "#1F1C17", minWidth: 200 }}
+          />
+
+          <button
+            onClick={() => setSelectedTool("select")}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all"
+            style={{
+              background: selectedTool === "select" ? "#1F1C17" : "rgba(31,28,23,0.06)",
+              color: selectedTool === "select" ? "#F6EFE8" : "#1F1C17",
+            }}
+          >
+            <Activity size={12} />
+            Selecionar
+          </button>
+
+          <div className="w-px h-5" style={{ background: "rgba(31,28,23,0.1)" }} />
+
+          <button
+            onClick={() => setShowGrid(!showGrid)}
+            className="px-3 py-1.5 rounded-lg text-xs font-medium transition-all"
+            style={{
+              background: showGrid ? "#1F1C17" : "rgba(31,28,23,0.06)",
+              color: showGrid ? "#F6EFE8" : "#1F1C17",
+            }}
+          >
+            Grade
+          </button>
+
+          <div className="flex-1" />
+
+          <button
+            onClick={undoLast}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all"
+            style={{ background: "rgba(31,28,23,0.06)", color: "#1F1C17" }}
+          >
+            <Undo size={12} />
+            Desfazer
+          </button>
+          <button
+            onClick={clearCanvas}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all"
+            style={{ background: "rgba(232,200,200,0.5)", color: "#1F1C17" }}
+          >
+            <Trash2 size={12} />
+            Limpar
+          </button>
+          <button
+            onClick={exportSVG}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all"
+            style={{ background: "rgba(200,217,232,0.5)", color: "#1F1C17" }}
+          >
+            <Save size={12} />
+            SVG
+          </button>
+          <button
+            onClick={exportPNG}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all"
+            style={{ background: "rgba(216,228,210,0.5)", color: "#1F1C17" }}
+          >
+            <Download size={12} />
+            PNG
+          </button>
+        </div>
+
+        <div className="flex gap-4">
+          {/* Component Palette */}
+          <div
+            className="w-48 shrink-0 p-3 rounded-xl"
+            style={{
+              background: "rgba(255,255,255,0.7)",
+              border: "1px solid rgba(31, 28, 23, 0.06)",
+            }}
+          >
+            <p className="text-[10px] font-semibold uppercase tracking-wider mb-2" style={{ color: "#A68A64" }}>
+              Componentes
+            </p>
+            <div className="space-y-1">
+              {COMPONENT_TYPES.map((ct) => (
+                <button
+                  key={ct.type}
+                  onClick={() => addComponent(ct.type)}
+                  className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs transition-all duration-200"
+                  style={{
+                    background: selectedTool === ct.type ? ct.color : "transparent",
+                    color: "#1F1C17",
+                  }}
+                  onMouseEnter={(e) => {
+                    if (selectedTool !== ct.type) e.currentTarget.style.background = `${ct.color}60`;
+                  }}
+                  onMouseLeave={(e) => {
+                    if (selectedTool !== ct.type) e.currentTarget.style.background = "transparent";
+                  }}
+                >
+                  <ct.icon size={14} />
+                  <span className="truncate">{ct.label}</span>
+                  <Plus size={10} className="ml-auto shrink-0" style={{ opacity: 0.5 }} />
+                </button>
+              ))}
+            </div>
+
+            {selectedComp && (
+              <div className="mt-4 pt-3" style={{ borderTop: "1px solid rgba(31,28,23,0.08)" }}>
+                <p className="text-[10px] font-semibold uppercase tracking-wider mb-2" style={{ color: "#A68A64" }}>
+                  Ações
+                </p>
+                <button
+                  onClick={() => rotateComponent(selectedComp)}
+                  className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs transition-all mb-1"
+                  style={{ background: "rgba(244,230,190,0.5)", color: "#1F1C17" }}
+                >
+                  <RotateCcw size={12} />
+                  Rotacionar 90°
+                </button>
+                <button
+                  onClick={() => deleteComponent(selectedComp)}
+                  className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs transition-all"
+                  style={{ background: "rgba(232,200,200,0.5)", color: "#1F1C17" }}
+                >
+                  <Trash2 size={12} />
+                  Remover
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Canvas */}
+          <div
+            className="flex-1 rounded-xl overflow-hidden"
+            style={{
+              background: "rgba(255,255,255,0.7)",
+              border: "1px solid rgba(31, 28, 23, 0.06)",
+            }}
+          >
+            <svg
+              ref={canvasRef}
+              viewBox="0 0 800 600"
+              className="w-full"
+              style={{ aspectRatio: "4/3", cursor: selectedTool === "select" ? "default" : "crosshair" }}
+              onClick={handleCanvasClick}
+              onMouseMove={handleMouseMove}
+              onMouseUp={handleMouseUp}
+              onMouseLeave={handleMouseUp}
+            >
+              <defs>
+                {showGrid && (
+                  <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse">
+                    <path d="M 20 0 L 0 0 0 20" fill="none" stroke="rgba(31,28,23,0.04)" strokeWidth="0.5" />
+                  </pattern>
+                )}
+              </defs>
+              {showGrid && <rect width="800" height="600" fill="url(#grid)" />}
+              <rect width="800" height="600" fill="none" stroke="rgba(31,28,23,0.1)" strokeWidth="1" />
+              {components.map(renderComponent)}
+            </svg>
+          </div>
+        </div>
+      </motion.div>
+    </div>
+  );
+
+  function undoLast() {
+    setComponents((prev) => prev.slice(0, -1));
+    setSelectedComp(null);
+  }
+}

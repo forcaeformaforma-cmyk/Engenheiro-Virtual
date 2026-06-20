@@ -1,0 +1,547 @@
+import React, { useState } from "react";
+import { motion } from "framer-motion";
+import {
+  BookOpen,
+  Search,
+} from "lucide-react";
+
+interface ElectricalSymbol {
+  id: string;
+  name: string;
+  category: string;
+  description: string;
+  standard: string;
+  svg: React.ReactElement;
+}
+
+const SYMBOLS: ElectricalSymbol[] = [
+  {
+    id: "resistor",
+    name: "Resistor",
+    category: "passive",
+    description: "Resistência elétrica",
+    standard: "IEC 60617",
+    svg: (
+      <svg viewBox="0 0 80 40" className="w-full h-full">
+        <line x1="0" y1="20" x2="20" y2="20" stroke="#1F1C17" strokeWidth="1.5" />
+        <rect x="20" y="14" width="40" height="12" rx="1" fill="none" stroke="#1F1C17" strokeWidth="1.5" />
+        <line x1="60" y1="20" x2="80" y2="20" stroke="#1F1C17" strokeWidth="1.5" />
+      </svg>
+    ),
+  },
+  {
+    id: "capacitor",
+    name: "Capacitor",
+    category: "passive",
+    description: "Capacitância",
+    standard: "IEC 60617",
+    svg: (
+      <svg viewBox="0 0 80 40" className="w-full h-full">
+        <line x1="0" y1="20" x2="32" y2="20" stroke="#1F1C17" strokeWidth="1.5" />
+        <line x1="32" y1="8" x2="32" y2="32" stroke="#1F1C17" strokeWidth="2" />
+        <line x1="48" y1="8" x2="48" y2="32" stroke="#1F1C17" strokeWidth="2" />
+        <line x1="48" y1="20" x2="80" y2="20" stroke="#1F1C17" strokeWidth="1.5" />
+      </svg>
+    ),
+  },
+  {
+    id: "inductor",
+    name: "Indutor",
+    category: "passive",
+    description: "Indutância / Bobina",
+    standard: "IEC 60617",
+    svg: (
+      <svg viewBox="0 0 80 40" className="w-full h-full">
+        <line x1="0" y1="20" x2="10" y2="20" stroke="#1F1C17" strokeWidth="1.5" />
+        <path d="M10,20 Q16,6 22,20 Q28,6 34,20 Q40,6 46,20 Q52,6 58,20 Q64,6 70,20" fill="none" stroke="#1F1C17" strokeWidth="1.5" />
+        <line x1="70" y1="20" x2="80" y2="20" stroke="#1F1C17" strokeWidth="1.5" />
+      </svg>
+    ),
+  },
+  {
+    id: "ground",
+    name: "Terra",
+    category: "general",
+    description: "Referência de terra",
+    standard: "IEC 60617",
+    svg: (
+      <svg viewBox="0 0 60 50" className="w-full h-full">
+        <line x1="30" y1="0" x2="30" y2="20" stroke="#1F1C17" strokeWidth="1.5" />
+        <line x1="10" y1="20" x2="50" y2="20" stroke="#1F1C17" strokeWidth="2" />
+        <line x1="15" y1="28" x2="45" y2="28" stroke="#1F1C17" strokeWidth="1.5" />
+        <line x1="20" y1="36" x2="40" y2="36" stroke="#1F1C17" strokeWidth="1" />
+      </svg>
+    ),
+  },
+  {
+    id: "ac_source",
+    name: "Fonte CA",
+    category: "source",
+    description: "Fonte de corrente alternada",
+    standard: "IEC 60617",
+    svg: (
+      <svg viewBox="0 0 60 60" className="w-full h-full">
+        <circle cx="30" cy="30" r="22" fill="none" stroke="#1F1C17" strokeWidth="1.5" />
+        <path d="M18,30 Q24,18 30,30 Q36,42 42,30" fill="none" stroke="#1F1C17" strokeWidth="1.5" />
+      </svg>
+    ),
+  },
+  {
+    id: "dc_source",
+    name: "Fonte CC",
+    category: "source",
+    description: "Fonte de corrente contínua",
+    standard: "IEC 60617",
+    svg: (
+      <svg viewBox="0 0 60 60" className="w-full h-full">
+        <circle cx="30" cy="30" r="22" fill="none" stroke="#1F1C17" strokeWidth="1.5" />
+        <line x1="22" y1="24" x2="22" y2="36" stroke="#1F1C17" strokeWidth="2.5" />
+        <line x1="38" y1="20" x2="38" y2="40" stroke="#1F1C17" strokeWidth="2.5" />
+      </svg>
+    ),
+  },
+  {
+    id: "switch",
+    name: "Interruptor",
+    category: "switching",
+    description: "Chave simples",
+    standard: "IEC 60617",
+    svg: (
+      <svg viewBox="0 0 80 40" className="w-full h-full">
+        <circle cx="20" cy="20" r="4" fill="none" stroke="#1F1C17" strokeWidth="1.5" />
+        <circle cx="60" cy="20" r="4" fill="none" stroke="#1F1C17" strokeWidth="1.5" />
+        <line x1="24" y1="20" x2="54" y2="6" stroke="#1F1C17" strokeWidth="1.5" />
+      </svg>
+    ),
+  },
+  {
+    id: "push_button",
+    name: "Botão de Pressão",
+    category: "switching",
+    description: "Contato momentâneo NA",
+    standard: "IEC 60617",
+    svg: (
+      <svg viewBox="0 0 80 50" className="w-full h-full">
+        <line x1="20" y1="35" x2="20" y2="42" stroke="#1F1C17" strokeWidth="1.5" />
+        <line x1="10" y1="42" x2="30" y2="42" stroke="#1F1C17" strokeWidth="2" />
+        <line x1="20" y1="35" x2="20" y2="18" stroke="#1F1C17" strokeWidth="1.5" />
+        <line x1="60" y1="35" x2="60" y2="42" stroke="#1F1C17" strokeWidth="1.5" />
+        <line x1="50" y1="42" x2="70" y2="42" stroke="#1F1C17" strokeWidth="2" />
+        <line x1="24" y1="18" x2="56" y2="18" stroke="#1F1C17" strokeWidth="1.5" />
+        <line x1="30" y1="12" x2="30" y2="22" stroke="#1F1C17" strokeWidth="1" />
+        <line x1="26" y1="14" x2="34" y2="14" stroke="#1F1C17" strokeWidth="1" />
+      </svg>
+    ),
+  },
+  {
+    id: "fuse",
+    name: "Fusível",
+    category: "protection",
+    description: "Proteção contra sobrecorrente",
+    standard: "IEC 60617",
+    svg: (
+      <svg viewBox="0 0 80 40" className="w-full h-full">
+        <line x1="0" y1="20" x2="20" y2="20" stroke="#1F1C17" strokeWidth="1.5" />
+        <rect x="20" y="12" width="40" height="16" rx="2" fill="none" stroke="#1F1C17" strokeWidth="1.5" />
+        <line x1="60" y1="20" x2="80" y2="20" stroke="#1F1C17" strokeWidth="1.5" />
+        <line x1="28" y1="16" x2="52" y2="16" stroke="#1F1C17" strokeWidth="0.8" />
+        <line x1="28" y1="20" x2="52" y2="20" stroke="#1F1C17" strokeWidth="0.8" />
+        <line x1="28" y1="24" x2="52" y2="24" stroke="#1F1C17" strokeWidth="0.8" />
+      </svg>
+    ),
+  },
+  {
+    id: "circuit_breaker",
+    name: "Disjuntor",
+    category: "protection",
+    description: "Disjuntor magnetotérmico",
+    standard: "IEC 60617",
+    svg: (
+      <svg viewBox="0 0 80 40" className="w-full h-full">
+        <line x1="0" y1="20" x2="25" y2="20" stroke="#1F1C17" strokeWidth="1.5" />
+        <line x1="25" y1="20" x2="35" y2="6" stroke="#1F1C17" strokeWidth="1.5" />
+        <line x1="35" y1="20" x2="45" y2="6" stroke="#1F1C17" strokeWidth="1.5" />
+        <line x1="45" y1="20" x2="55" y2="20" stroke="#1F1C17" strokeWidth="1.5" />
+        <line x1="55" y1="20" x2="80" y2="20" stroke="#1F1C17" strokeWidth="1.5" />
+        <rect x="32" y="10" width="16" height="4" rx="1" fill="none" stroke="#1F1C17" strokeWidth="1" />
+      </svg>
+    ),
+  },
+  {
+    id: "contactor",
+    name: "Contator",
+    category: "switching",
+    description: "Contator de potência",
+    standard: "IEC 60617",
+    svg: (
+      <svg viewBox="0 0 80 50" className="w-full h-full">
+        <rect x="20" y="5" width="40" height="40" rx="3" fill="none" stroke="#1F1C17" strokeWidth="1.5" />
+        <line x1="0" y1="15" x2="20" y2="15" stroke="#1F1C17" strokeWidth="1.5" />
+        <line x1="0" y1="35" x2="20" y2="35" stroke="#1F1C17" strokeWidth="1.5" />
+        <line x1="60" y1="15" x2="80" y2="15" stroke="#1F1C17" strokeWidth="1.5" />
+        <line x1="60" y1="35" x2="80" y2="35" stroke="#1F1C17" strokeWidth="1.5" />
+        <text x="40" y="30" textAnchor="middle" fill="#1F1C17" fontSize="10" fontWeight="600">K</text>
+      </svg>
+    ),
+  },
+  {
+    id: "relay",
+    name: "Relé",
+    category: "switching",
+    description: "Relé eletromecânico",
+    standard: "IEC 60617",
+    svg: (
+      <svg viewBox="0 0 80 50" className="w-full h-full">
+        <rect x="20" y="5" width="40" height="40" rx="3" fill="none" stroke="#1F1C17" strokeWidth="1.5" />
+        <line x1="0" y1="15" x2="20" y2="15" stroke="#1F1C17" strokeWidth="1.5" />
+        <line x1="0" y1="35" x2="20" y2="35" stroke="#1F1C17" strokeWidth="1.5" />
+        <line x1="60" y1="15" x2="80" y2="15" stroke="#1F1C17" strokeWidth="1.5" />
+        <line x1="60" y1="35" x2="80" y2="35" stroke="#1F1C17" strokeWidth="1.5" />
+        <text x="40" y="30" textAnchor="middle" fill="#1F1C17" fontSize="10" fontWeight="600">R</text>
+      </svg>
+    ),
+  },
+  {
+    id: "transformer",
+    name: "Transformador",
+    category: "general",
+    description: "Transformador de isolamento",
+    standard: "IEC 60617",
+    svg: (
+      <svg viewBox="0 0 80 60" className="w-full h-full">
+        <circle cx="30" cy="30" r="18" fill="none" stroke="#1F1C17" strokeWidth="1.5" />
+        <circle cx="50" cy="30" r="18" fill="none" stroke="#1F1C17" strokeWidth="1.5" />
+        <line x1="0" y1="15" x2="12" y2="15" stroke="#1F1C17" strokeWidth="1.5" />
+        <line x1="0" y1="45" x2="12" y2="45" stroke="#1F1C17" strokeWidth="1.5" />
+        <line x1="68" y1="15" x2="80" y2="15" stroke="#1F1C17" strokeWidth="1.5" />
+        <line x1="68" y1="45" x2="80" y2="45" stroke="#1F1C17" strokeWidth="1.5" />
+      </svg>
+    ),
+  },
+  {
+    id: "diode",
+    name: "Diodo",
+    category: "semiconductor",
+    description: "Diodo retificador",
+    standard: "IEC 60617",
+    svg: (
+      <svg viewBox="0 0 80 40" className="w-full h-full">
+        <line x1="0" y1="20" x2="28" y2="20" stroke="#1F1C17" strokeWidth="1.5" />
+        <polygon points="28,10 28,30 48,20" fill="none" stroke="#1F1C17" strokeWidth="1.5" />
+        <line x1="48" y1="10" x2="48" y2="30" stroke="#1F1C17" strokeWidth="1.5" />
+        <line x1="48" y1="20" x2="80" y2="20" stroke="#1F1C17" strokeWidth="1.5" />
+      </svg>
+    ),
+  },
+  {
+    id: "led",
+    name: "LED",
+    category: "semiconductor",
+    description: "Diodo emissor de luz",
+    standard: "IEC 60617",
+    svg: (
+      <svg viewBox="0 0 80 50" className="w-full h-full">
+        <line x1="0" y1="25" x2="25" y2="25" stroke="#1F1C17" strokeWidth="1.5" />
+        <polygon points="25,15 25,35 42,25" fill="none" stroke="#1F1C17" strokeWidth="1.5" />
+        <line x1="42" y1="15" x2="42" y2="35" stroke="#1F1C17" strokeWidth="1.5" />
+        <line x1="42" y1="25" x2="75" y2="25" stroke="#1F1C17" strokeWidth="1.5" />
+        <line x1="46" y1="10" x2="52" y2="4" stroke="#1F1C17" strokeWidth="1.2" />
+        <line x1="50" y1="12" x2="56" y2="6" stroke="#1F1C17" strokeWidth="1.2" />
+      </svg>
+    ),
+  },
+  {
+    id: "motor_ac",
+    name: "Motor CA",
+    category: "general",
+    description: "Motor de corrente alternada",
+    standard: "IEC 60617",
+    svg: (
+      <svg viewBox="0 0 60 50" className="w-full h-full">
+        <circle cx="30" cy="25" r="18" fill="none" stroke="#1F1C17" strokeWidth="1.5" />
+        <text x="30" y="29" textAnchor="middle" fill="#1F1C17" fontSize="12" fontWeight="600">M</text>
+        <text x="30" y="10" textAnchor="middle" fill="#1F1C17" fontSize="7">~</text>
+      </svg>
+    ),
+  },
+  {
+    id: "lamp",
+    name: "Lâmpada",
+    category: "general",
+    description: "Lâmpada / Carga luminosa",
+    standard: "IEC 60617",
+    svg: (
+      <svg viewBox="0 0 60 50" className="w-full h-full">
+        <circle cx="30" cy="22" r="14" fill="none" stroke="#1F1C17" strokeWidth="1.5" />
+        <line x1="22" y1="14" x2="38" y2="30" stroke="#1F1C17" strokeWidth="1" />
+        <line x1="38" y1="14" x2="22" y2="30" stroke="#1F1C17" strokeWidth="1" />
+        <line x1="30" y1="36" x2="30" y2="48" stroke="#1F1C17" strokeWidth="1.5" />
+        <line x1="25" y1="48" x2="35" y2="48" stroke="#1F1C17" strokeWidth="1.5" />
+      </svg>
+    ),
+  },
+  {
+    id: "ammeter",
+    name: "Amperímetro",
+    category: "instrument",
+    description: "Medidor de corrente",
+    standard: "IEC 60617",
+    svg: (
+      <svg viewBox="0 0 60 50" className="w-full h-full">
+        <circle cx="30" cy="25" r="16" fill="none" stroke="#1F1C17" strokeWidth="1.5" />
+        <text x="30" y="30" textAnchor="middle" fill="#1F1C17" fontSize="12" fontWeight="600">A</text>
+      </svg>
+    ),
+  },
+  {
+    id: "voltmeter",
+    name: "Voltímetro",
+    category: "instrument",
+    description: "Medidor de tensão",
+    standard: "IEC 60617",
+    svg: (
+      <svg viewBox="0 0 60 50" className="w-full h-full">
+        <circle cx="30" cy="25" r="16" fill="none" stroke="#1F1C17" strokeWidth="1.5" />
+        <text x="30" y="30" textAnchor="middle" fill="#1F1C17" fontSize="12" fontWeight="600">V</text>
+      </svg>
+    ),
+  },
+  {
+    id: "ohmmeter",
+    name: "Ohmímetro",
+    category: "instrument",
+    description: "Medidor de resistência",
+    standard: "IEC 60617",
+    svg: (
+      <svg viewBox="0 0 60 50" className="w-full h-full">
+        <circle cx="30" cy="25" r="16" fill="none" stroke="#1F1C17" strokeWidth="1.5" />
+        <text x="30" y="30" textAnchor="middle" fill="#1F1C17" fontSize="12" fontWeight="600">Ω</text>
+      </svg>
+    ),
+  },
+  {
+    id: "plc",
+    name: "CLP",
+    category: "general",
+    description: "Controlador Lógico Programável",
+    standard: "IEC 60617",
+    svg: (
+      <svg viewBox="0 0 80 50" className="w-full h-full">
+        <rect x="5" y="5" width="70" height="40" rx="3" fill="none" stroke="#1F1C17" strokeWidth="1.5" />
+        <text x="40" y="30" textAnchor="middle" fill="#1F1C17" fontSize="10" fontWeight="600">PLC</text>
+        <line x1="5" y1="15" x2="0" y2="15" stroke="#1F1C17" strokeWidth="1" />
+        <line x1="5" y1="25" x2="0" y2="25" stroke="#1F1C17" strokeWidth="1" />
+        <line x1="5" y1="35" x2="0" y2="35" stroke="#1F1C17" strokeWidth="1" />
+        <line x1="75" y1="15" x2="80" y2="15" stroke="#1F1C17" strokeWidth="1" />
+        <line x1="75" y1="25" x2="80" y2="25" stroke="#1F1C17" strokeWidth="1" />
+        <line x1="75" y1="35" x2="80" y2="35" stroke="#1F1C17" strokeWidth="1" />
+      </svg>
+    ),
+  },
+];
+
+const CATEGORIES = [
+  { id: "all", label: "Todos" },
+  { id: "passive", label: "Passivos" },
+  { id: "source", label: "Fontes" },
+  { id: "switching", label: "Chaveamento" },
+  { id: "protection", label: "Proteção" },
+  { id: "semiconductor", label: "Semicondutores" },
+  { id: "instrument", label: "Instrumentos" },
+  { id: "general", label: "Geral" },
+];
+
+export default function Symbols() {
+  const [activeCategory, setActiveCategory] = useState("all");
+  const [search, setSearch] = useState("");
+  const [selectedSymbol, setSelectedSymbol] = useState<ElectricalSymbol | null>(null);
+
+  const filtered = SYMBOLS.filter((s) => {
+    const matchCat = activeCategory === "all" || s.category === activeCategory;
+    const matchSearch =
+      search === "" ||
+      s.name.toLowerCase().includes(search.toLowerCase()) ||
+      s.description.toLowerCase().includes(search.toLowerCase());
+    return matchCat && matchSearch;
+  });
+
+  return (
+    <div>
+      <motion.div
+        initial={{ opacity: 0, y: 15 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.4 }}
+      >
+        <div className="flex items-center gap-3 mb-6">
+          <div className="w-10 h-10 rounded-xl flex items-center justify-center" style={{ background: "#E2D4E8" }}>
+            <BookOpen size={20} color="#1F1C17" />
+          </div>
+          <div>
+            <h1 className="text-xl font-bold" style={{ color: "#1F1C17" }}>
+              Biblioteca de Símbolos
+            </h1>
+            <p className="text-xs" style={{ color: "#A68A64" }}>
+              Símbolos elétricos conforme norma IEC 60617
+            </p>
+          </div>
+        </div>
+
+        {/* Search and filter */}
+        <div className="flex flex-wrap items-center gap-3 mb-6">
+          <div className="relative flex-1 min-w-[200px]">
+            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2" style={{ color: "#A68A64" }} />
+            <input
+              type="text"
+              placeholder="Buscar símbolo..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="w-full pl-9 pr-4 py-2 rounded-lg text-sm border bg-white/60 focus:outline-none focus:ring-2"
+              style={{ borderColor: "rgba(31,28,23,0.1)", color: "#1F1C17" }}
+            />
+          </div>
+          <div className="flex gap-1.5 flex-wrap">
+            {CATEGORIES.map((cat) => (
+              <button
+                key={cat.id}
+                onClick={() => setActiveCategory(cat.id)}
+                className="px-3 py-1.5 rounded-full text-[10px] font-medium transition-all"
+                style={{
+                  background: activeCategory === cat.id ? "#1F1C17" : "rgba(255,255,255,0.6)",
+                  color: activeCategory === cat.id ? "#F6EFE8" : "#1F1C17",
+                }}
+              >
+                {cat.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          {/* Symbols grid */}
+          <div className="lg:col-span-2">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              {filtered.map((sym, i) => (
+                <motion.button
+                  key={sym.id}
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: i * 0.03 }}
+                  onClick={() => setSelectedSymbol(sym)}
+                  className="p-4 rounded-xl text-center transition-all duration-200"
+                  style={{
+                    background:
+                      selectedSymbol?.id === sym.id
+                        ? "rgba(200, 217, 232, 0.4)"
+                        : "rgba(255,255,255,0.6)",
+                    border: `1px solid ${
+                      selectedSymbol?.id === sym.id
+                        ? "rgba(200, 217, 232, 0.8)"
+                        : "rgba(31, 28, 23, 0.06)"
+                    }`,
+                  }}
+                  onMouseEnter={(e) => {
+                    if (selectedSymbol?.id !== sym.id) {
+                      e.currentTarget.style.background = "rgba(255,255,255,0.9)";
+                    }
+                  }}
+                  onMouseLeave={(e) => {
+                    if (selectedSymbol?.id !== sym.id) {
+                      e.currentTarget.style.background = "rgba(255,255,255,0.6)";
+                    }
+                  }}
+                >
+                  <div className="w-full h-16 mb-2 flex items-center justify-center">
+                    {sym.svg}
+                  </div>
+                  <p className="text-xs font-medium" style={{ color: "#1F1C17" }}>
+                    {sym.name}
+                  </p>
+                  <p className="text-[10px] mt-0.5" style={{ color: "#A68A64" }}>
+                    {sym.description}
+                  </p>
+                </motion.button>
+              ))}
+            </div>
+          </div>
+
+          {/* Detail panel */}
+          <div>
+            {selectedSymbol ? (
+              <motion.div
+                key={selectedSymbol.id}
+                initial={{ opacity: 0, x: 10 }}
+                animate={{ opacity: 1, x: 0 }}
+                className="p-5 rounded-xl sticky top-4"
+                style={{
+                  background: "rgba(255,255,255,0.7)",
+                  border: "1px solid rgba(31, 28, 23, 0.06)",
+                }}
+              >
+                <div className="w-full h-32 mb-4 flex items-center justify-center p-4 rounded-xl" style={{ background: "rgba(255,255,255,0.5)" }}>
+                  {selectedSymbol.svg}
+                </div>
+                <h3 className="text-base font-bold mb-1" style={{ color: "#1F1C17" }}>
+                  {selectedSymbol.name}
+                </h3>
+                <p className="text-xs mb-4" style={{ color: "#A68A64" }}>
+                  {selectedSymbol.description}
+                </p>
+
+                <div className="space-y-2">
+                  <div className="flex justify-between py-1.5" style={{ borderBottom: "1px solid rgba(31,28,23,0.06)" }}>
+                    <span className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: "#A68A64" }}>Norma</span>
+                    <span className="text-xs font-medium" style={{ color: "#1F1C17" }}>{selectedSymbol.standard}</span>
+                  </div>
+                  <div className="flex justify-between py-1.5" style={{ borderBottom: "1px solid rgba(31,28,23,0.06)" }}>
+                    <span className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: "#A68A64" }}>Categoria</span>
+                    <span className="text-xs font-medium" style={{ color: "#1F1C17" }}>
+                      {CATEGORIES.find((c) => c.id === selectedSymbol.category)?.label || selectedSymbol.category}
+                    </span>
+                  </div>
+                  <div className="flex justify-between py-1.5">
+                    <span className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: "#A68A64" }}>ID</span>
+                    <span className="text-xs font-mono" style={{ color: "#1F1C17" }}>{selectedSymbol.id}</span>
+                  </div>
+                </div>
+
+                <button
+                  onClick={() => {
+                    const svgEl = selectedSymbol.svg as React.ReactElement;
+                    const svgText = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 40">${(svgEl.props as { children?: unknown }).children ?? ""}</svg>`;
+                    const blob = new Blob([svgText], { type: "image/svg+xml" });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement("a");
+                    a.href = url;
+                    a.download = `simbolo_${selectedSymbol.id}.svg`;
+                    a.click();
+                  }}
+                  className="w-full mt-4 flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-xs font-medium"
+                  style={{ background: "#1F1C17", color: "#F6EFE8" }}
+                >
+                  <BookOpen size={12} />
+                  Exportar SVG
+                </button>
+              </motion.div>
+            ) : (
+              <div
+                className="p-5 rounded-xl text-center"
+                style={{
+                  background: "rgba(255,255,255,0.7)",
+                  border: "1px solid rgba(31, 28, 23, 0.06)",
+                }}
+              >
+                <BookOpen size={28} style={{ color: "#A68A64" }} className="mx-auto mb-3" />
+                <p className="text-sm font-medium" style={{ color: "#A68A64" }}>
+                  Selecione um símbolo
+                </p>
+                <p className="text-xs mt-1" style={{ color: "#A68A64", opacity: 0.7 }}>
+                  Clique em qualquer símbolo para ver detalhes
+                </p>
+              </div>
+            )}
+          </div>
+        </div>
+      </motion.div>
+    </div>
+  );
+}

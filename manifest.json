@@ -1,0 +1,365 @@
+import { useState } from "react";
+import { useAppContext, CAPABILITIES } from "@/App";
+import { motion, AnimatePresence } from "framer-motion";
+import {
+  Calculator,
+  CircuitBoard,
+  Wrench,
+  ArrowLeftRight,
+  BookOpen,
+  FileText,
+  Zap,
+  Shield,
+  Cpu,
+  Radio,
+  Settings,
+  Layers,
+  Database,
+  Code,
+  AlertTriangle,
+} from "lucide-react";
+import { Link } from "react-router-dom";
+
+const TOOLS = [
+  {
+    path: "/calculadoras",
+    icon: Calculator,
+    label: "Calculadoras",
+    desc: "Queda de tensão, dimensionamento de cabos, potência e curto-circuito",
+    color: "#C8D9E8",
+  },
+  {
+    path: "/diagramas",
+    icon: CircuitBoard,
+    label: "Diagramas",
+    desc: "Gere diagramas elétricos unifilares e multifilares em SVG",
+    color: "#D8E4D2",
+  },
+  {
+    path: "/troubleshooting",
+    icon: Wrench,
+    label: "Troubleshooting",
+    desc: "Diagnóstico e solução de problemas em sistemas elétricos",
+    color: "#E8C8C8",
+  },
+  {
+    path: "/conversor",
+    icon: ArrowLeftRight,
+    label: "Conversor",
+    desc: "Conversão de unidades elétricas e grandezas físicas",
+    color: "#F4E6BE",
+  },
+  {
+    path: "/simbolos",
+    icon: BookOpen,
+    label: "Símbolos",
+    desc: "Biblioteca completa de símbolos elétricos e eletrônicos",
+    color: "#E2D4E8",
+  },
+  {
+    path: "/documentacao",
+    icon: FileText,
+    label: "Documentação",
+    desc: "Gere relatórios técnicos e listas de materiais",
+    color: "#F0D9C8",
+  },
+];
+
+export default function Dashboard() {
+  const { activeCapability, setActiveCapability } = useAppContext();
+  const [hoveredCap, setHoveredCap] = useState<string | null>(null);
+
+  const displayCap =
+    CAPABILITIES.find((c) => c.id === (hoveredCap || activeCapability)) || null;
+
+  return (
+    <div className="h-[calc(100vh-56px)] flex">
+      {/* Left sidebar - capabilities list */}
+      <motion.div
+        className="w-64 shrink-0 py-6 px-4 overflow-y-auto hidden lg:block"
+        initial={{ opacity: 0, x: -20 }}
+        animate={{ opacity: 1, x: 0 }}
+        transition={{ duration: 0.5 }}
+      >
+        <p
+          className="text-[10px] font-semibold uppercase tracking-wider mb-4 px-2"
+          style={{ color: "#A68A64" }}
+        >
+          Todas as habilidades
+        </p>
+        <div className="space-y-1.5">
+          {CAPABILITIES.map((cap, i) => (
+            <motion.button
+              key={cap.id}
+              initial={{ opacity: 0, x: -10 }}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ delay: i * 0.04 }}
+              onMouseEnter={() => setHoveredCap(cap.id)}
+              onMouseLeave={() => setHoveredCap(null)}
+              onClick={() =>
+                setActiveCapability(activeCapability === cap.id ? null : cap.id)
+              }
+              className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-full text-xs transition-all duration-300 text-left"
+              style={{
+                background:
+                  activeCapability === cap.id || hoveredCap === cap.id
+                    ? cap.color
+                    : "rgba(255,255,255,0.5)",
+                color: "#1F1C17",
+                transform:
+                  hoveredCap === cap.id ? "scale(1.02)" : "scale(1)",
+                boxShadow:
+                  hoveredCap === cap.id
+                    ? `0 2px 12px ${cap.color}60`
+                    : "none",
+              }}
+            >
+              <div
+                className="w-2.5 h-2.5 rounded-full shrink-0"
+                style={{ background: cap.color }}
+              />
+              <span className="font-medium truncate">{cap.name}</span>
+            </motion.button>
+          ))}
+        </div>
+      </motion.div>
+
+      {/* Center grid - main content */}
+      <div className="flex-1 flex items-center justify-center px-4 lg:px-8 py-6 overflow-y-auto">
+        <div className="w-full max-w-2xl">
+          <AnimatePresence mode="wait">
+            {displayCap ? (
+              <motion.div
+                key={displayCap.id}
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -10 }}
+                transition={{ duration: 0.35 }}
+                className="mb-8"
+              >
+                <div
+                  className="inline-block px-4 py-1.5 rounded-full text-xs font-semibold mb-3"
+                  style={{
+                    background: displayCap.color,
+                    color: "#1F1C17",
+                  }}
+                >
+                  {displayCap.name}
+                </div>
+                <h2
+                  className="text-3xl lg:text-4xl font-bold tracking-tight mb-3"
+                  style={{ color: "#1F1C17" }}
+                >
+                  {displayCap.name}
+                </h2>
+                <p
+                  className="text-base leading-relaxed mb-4"
+                  style={{ color: "#1F1C17", opacity: 0.8 }}
+                >
+                  {displayCap.description}
+                </p>
+                <p
+                  className="text-sm leading-relaxed"
+                  style={{ color: "#A68A64" }}
+                >
+                  {displayCap.details}
+                </p>
+              </motion.div>
+            ) : (
+              <motion.div
+                key="default"
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -10 }}
+                transition={{ duration: 0.35 }}
+                className="mb-8 text-center"
+              >
+                <motion.div
+                  className="w-20 h-20 mx-auto mb-6 rounded-2xl flex items-center justify-center"
+                  style={{ background: "#1F1C17" }}
+                  animate={{ rotateY: [0, 180, 360] }}
+                  transition={{
+                    duration: 8,
+                    repeat: Infinity,
+                    ease: "linear",
+                  }}
+                >
+                  <Zap size={36} color="#F6EFE8" />
+                </motion.div>
+                <h2
+                  className="text-3xl lg:text-4xl font-bold tracking-tight mb-3"
+                  style={{ color: "#1F1C17" }}
+                >
+                  Engenheiro Virtual
+                </h2>
+                <p
+                  className="text-base leading-relaxed max-w-md mx-auto"
+                  style={{ color: "#A68A64" }}
+                >
+                  Agente especializado em engenharia elétrica e automação
+                  industrial. Projete circuitos, sistemas de controle e soluções
+                  robóticas com precisão técnica.
+                </p>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          {/* Tools Grid */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {TOOLS.map((tool, i) => (
+              <motion.div
+                key={tool.path}
+                initial={{ opacity: 0, y: 15 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.2 + i * 0.06 }}
+              >
+                <Link
+                  to={tool.path}
+                  className="block p-4 rounded-xl transition-all duration-300 group"
+                  style={{
+                    background: "rgba(255,255,255,0.6)",
+                    border: "1px solid rgba(31, 28, 23, 0.06)",
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.background = "rgba(255,255,255,0.9)";
+                    e.currentTarget.style.borderColor = `${tool.color}`;
+                    e.currentTarget.style.transform = "translateY(-2px)";
+                    e.currentTarget.style.boxShadow = `0 8px 24px ${tool.color}40`;
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.background = "rgba(255,255,255,0.6)";
+                    e.currentTarget.style.borderColor =
+                      "rgba(31, 28, 23, 0.06)";
+                    e.currentTarget.style.transform = "translateY(0)";
+                    e.currentTarget.style.boxShadow = "none";
+                  }}
+                >
+                  <div className="flex items-start gap-3">
+                    <div
+                      className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0"
+                      style={{ background: tool.color }}
+                    >
+                      <tool.icon size={18} color="#1F1C17" />
+                    </div>
+                    <div>
+                      <h3
+                        className="text-sm font-semibold mb-0.5"
+                        style={{ color: "#1F1C17" }}
+                      >
+                        {tool.label}
+                      </h3>
+                      <p
+                        className="text-xs leading-relaxed"
+                        style={{ color: "#A68A64" }}
+                      >
+                        {tool.desc}
+                      </p>
+                    </div>
+                  </div>
+                </Link>
+              </motion.div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Right sidebar - agent info */}
+      <motion.div
+        className="w-64 shrink-0 py-6 px-4 hidden lg:block"
+        initial={{ opacity: 0, x: 20 }}
+        animate={{ opacity: 1, x: 0 }}
+        transition={{ duration: 0.5, delay: 0.1 }}
+      >
+        <p
+          className="text-[10px] font-semibold uppercase tracking-wider mb-4"
+          style={{ color: "#A68A64" }}
+        >
+          Sobre o Agente
+        </p>
+
+        <div
+          className="p-4 rounded-xl mb-4"
+          style={{
+            background: "rgba(255,255,255,0.6)",
+            border: "1px solid rgba(31, 28, 23, 0.06)",
+          }}
+        >
+          <div className="flex items-center gap-2 mb-3">
+            <AlertTriangle size={14} style={{ color: "#E8C8C8" }} />
+            <span
+              className="text-[10px] font-semibold uppercase tracking-wider"
+              style={{ color: "#A68A64" }}
+            >
+              Status
+            </span>
+          </div>
+          <div
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium"
+            style={{ background: "#E8C8C8", color: "#1F1C17" }}
+          >
+            <div
+              className="w-1.5 h-1.5 rounded-full animate-pulse"
+              style={{ background: "#c44" }}
+            />
+            Em Desenvolvimento
+          </div>
+        </div>
+
+        <div
+          className="p-4 rounded-xl mb-4"
+          style={{
+            background: "rgba(255,255,255,0.6)",
+            border: "1px solid rgba(31, 28, 23, 0.06)",
+          }}
+        >
+          <p className="text-xs leading-relaxed mb-3" style={{ color: "#1F1C17" }}>
+            Agente especializado em engenharia elétrica e automação industrial.
+          </p>
+          <p className="text-xs leading-relaxed" style={{ color: "#A68A64" }}>
+            Projete circuitos, sistemas de controle e soluções robóticas com
+            precisão técnica. Execute cálculos elétricos, gere diagramas e
+            documente projetos completos.
+          </p>
+        </div>
+
+        {/* Quick stats */}
+        <div
+          className="p-4 rounded-xl"
+          style={{
+            background: "rgba(255,255,255,0.6)",
+            border: "1px solid rgba(31, 28, 23, 0.06)",
+          }}
+        >
+          <p
+            className="text-[10px] font-semibold uppercase tracking-wider mb-3"
+            style={{ color: "#A68A64" }}
+          >
+            Capacidades
+          </p>
+          <div className="space-y-2.5">
+            {[
+              { icon: Zap, label: "Circuitos", value: "50+ modelos" },
+              { icon: Shield, label: "Normas", value: "NR-10, IEC" },
+              { icon: Cpu, label: "CLPs", value: "Siemens, AB" },
+              { icon: Radio, label: "Protocolos", value: "MQTT, OPC-UA" },
+              { icon: Settings, label: "Controles", value: "PID, CNC" },
+              { icon: Layers, label: "Diagramas", value: "SVG, PDF" },
+              { icon: Database, label: "Banco", value: "Símbolos IEC" },
+              { icon: Code, label: "Código", value: "Ladder, ST" },
+            ].map((stat) => (
+              <div key={stat.label} className="flex items-center gap-2">
+                <stat.icon size={12} style={{ color: "#A68A64" }} />
+                <span className="text-xs font-medium" style={{ color: "#1F1C17" }}>
+                  {stat.label}
+                </span>
+                <span className="text-[10px] ml-auto" style={{ color: "#A68A64" }}>
+                  {stat.value}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </motion.div>
+    </div>
+  );
+}
